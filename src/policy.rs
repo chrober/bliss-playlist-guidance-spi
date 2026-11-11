@@ -95,6 +95,25 @@ pub fn bounded_multiplier(weight: f64, signal: f64) -> f64 {
     (std::f64::consts::LN_10 * weight.clamp(-1.0, 1.0) * signal.clamp(-1.0, 1.0)).exp()
 }
 
+/// Combine overlapping observations into one bounded, signed contribution.
+/// Missing observations and non-finite inputs are omitted rather than
+/// diluting known levels. A single observation retains its original weight.
+pub fn bounded_family_contribution(levels: &[(Option<f64>, f64)]) -> f64 {
+    let (mut total, mut magnitude) = (0.0_f64, 0.0_f64);
+    for &(signal, weight) in levels {
+        let Some(signal) = signal.filter(|signal| signal.is_finite()) else {
+            continue;
+        };
+        if !weight.is_finite() {
+            continue;
+        }
+        let weight = weight.clamp(-1.0, 1.0);
+        total += signal.clamp(-1.0, 1.0) * weight;
+        magnitude += weight.abs();
+    }
+    (total / magnitude.max(1.0)).clamp(-1.0, 1.0)
+}
+
 /// Calculates the DSTM-style target-share multiplier for already
 /// Bliss-qualified supported candidates.
 pub fn target_share_multiplier(

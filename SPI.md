@@ -187,6 +187,25 @@ has a stable provider-defined `channel` such as `lastfm_track`,
 `confidence` in `[0, 1]`; and optional concise rationale and observation time.
 Omitting a candidate is neutral.
 
+#### Related bounded signals (in development)
+
+Providers may mark overlapping observations with an optional
+`observation.guidance_family_v1` identifier. The identifier is provider-local,
+uses lowercase ASCII letters, digits and underscores, and is at most 64
+characters. A supporting host groups observations by provider, candidate and
+family; it applies their signed weights and confidence, then divides the sum
+by the greater of one and the sum of the absolute weights of known family
+members. Unknown or zero-confidence observations do not dilute known values.
+An isolated signal retains its existing contribution. The host retains each
+scaled contribution for diagnostics and continues to enforce its own total
+guidance bound and candidate-admission rules.
+
+This is an additive, experimental convention: existing hosts may ignore this
+field and apply channels independently. A provider must not activate a feature
+that relies on family bounding until the host has explicitly established that
+it supports the convention. Target-share policies are not defined for these
+families.
+
 ```json
 {
   "type":"scores",
