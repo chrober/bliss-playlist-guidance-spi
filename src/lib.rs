@@ -9,6 +9,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod negotiation;
 pub mod policy;
 
 pub const SPI_VERSION: u16 = 2;
