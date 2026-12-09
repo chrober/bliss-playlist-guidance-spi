@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 
 use bliss_playlist_guidance_spi::{
-    negotiation::{negotiate_channels, negotiate_channels_for_scope, ChannelStatus},
+    negotiation::{
+        diagnose_channels_for_scope, negotiate_channels, negotiate_channels_for_scope,
+        ChannelReason, ChannelStatus,
+    },
     policy::HostPolicyKind,
     ChannelDescriptor, GuidanceScope,
 };
@@ -12,6 +15,91 @@ fn channel(name: &str, policies: Vec<HostPolicyKind>) -> ChannelDescriptor {
         scopes: vec![GuidanceScope::Global],
         supported_host_policies: policies,
     }
+}
+
+#[test]
+fn diagnostics_explain_independent_and_grouped_failures() {
+    let channels = vec![
+        channel("grouped", vec![HostPolicyKind::BoundedInfluence]),
+        channel("missing", vec![HostPolicyKind::BoundedInfluence]),
+        channel("future", vec![HostPolicyKind::Unknown("new_policy".into())]),
+        channel("active", vec![HostPolicyKind::BoundedInfluence]),
+        channel("disabled", vec![HostPolicyKind::BoundedInfluence]),
+    ];
+    let selected = BTreeMap::from([
+        ("grouped".into(), HostPolicyKind::BoundedInfluence),
+        ("missing".into(), HostPolicyKind::BoundedInfluence),
+        (
+            "future".into(),
+            HostPolicyKind::Unknown("new_policy".into()),
+        ),
+        ("active".into(), HostPolicyKind::BoundedInfluence),
+    ]);
+    let required = BTreeMap::from([("missing".into(), vec!["trusted_snapshot".into()])]);
+    let result = diagnose_channels_for_scope(
+        &channels,
+        &selected,
+        &[HostPolicyKind::BoundedInfluence],
+        &[GuidanceScope::Global],
+        GuidanceScope::Global,
+        &required,
+        &[],
+        &[vec!["grouped".into(), "missing".into()]],
+    )
+    .unwrap();
+    assert_eq!(
+        result["grouped"].reason,
+        Some(ChannelReason::GroupUnavailable)
+    );
+    assert_eq!(result["grouped"].details, vec!["missing"]);
+    assert_eq!(
+        result["missing"].reason,
+        Some(ChannelReason::MissingCapabilities)
+    );
+    assert_eq!(result["missing"].details, vec!["trusted_snapshot"]);
+    assert_eq!(result["future"].reason, Some(ChannelReason::UnknownPolicy));
+    assert_eq!(result["future"].details, vec!["new_policy"]);
+    assert_eq!(result["active"].status, ChannelStatus::Active);
+    assert_eq!(result["active"].reason, None);
+    assert_eq!(
+        result["disabled"].reason,
+        Some(ChannelReason::NotConfigured)
+    );
+    let json = serde_json::to_value(&result["missing"]).unwrap();
+    assert_eq!(json["status"], "unsupported");
+    assert_eq!(json["reason"], "missing_capabilities");
+}
+
+#[test]
+fn diagnostics_distinguish_unsupported_policy_and_scope() {
+    let channels = vec![
+        channel("policy", vec![HostPolicyKind::TargetShare]),
+        channel("scope", vec![HostPolicyKind::BoundedInfluence]),
+    ];
+    let selected = BTreeMap::from([
+        ("policy".into(), HostPolicyKind::TargetShare),
+        ("scope".into(), HostPolicyKind::BoundedInfluence),
+    ]);
+    let result = diagnose_channels_for_scope(
+        &channels,
+        &selected,
+        &[HostPolicyKind::BoundedInfluence],
+        &[GuidanceScope::Global, GuidanceScope::Edge],
+        GuidanceScope::Edge,
+        &BTreeMap::new(),
+        &[],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        result["policy"].reason,
+        Some(ChannelReason::PolicyNotSupported)
+    );
+    assert_eq!(result["policy"].details, vec!["target_share"]);
+    assert_eq!(
+        result["scope"].reason,
+        Some(ChannelReason::ScopeNotSupported)
+    );
 }
 
 #[test]
