@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use bliss_playlist_guidance_spi::{
-    negotiation::{negotiate_channels, ChannelStatus},
+    negotiation::{negotiate_channels, negotiate_channels_for_scope, ChannelStatus},
     policy::HostPolicyKind,
     ChannelDescriptor, GuidanceScope,
 };
@@ -156,4 +156,82 @@ fn host_cannot_activate_an_unknown_policy_merely_by_listing_it() {
     )
     .unwrap();
     assert_eq!(result["future"], ChannelStatus::Unsupported);
+}
+
+#[test]
+fn requested_scope_is_checked_even_when_host_supports_other_scopes() {
+    let channels = vec![channel("rating", vec![HostPolicyKind::BoundedInfluence])];
+    let selected = BTreeMap::from([("rating".into(), HostPolicyKind::BoundedInfluence)]);
+    let result = negotiate_channels_for_scope(
+        &channels,
+        &selected,
+        &[HostPolicyKind::BoundedInfluence],
+        &[GuidanceScope::Global, GuidanceScope::Edge],
+        GuidanceScope::Edge,
+        &BTreeMap::new(),
+        &[],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(result["rating"], ChannelStatus::Unsupported);
+}
+
+#[test]
+fn missing_capability_disables_its_group_but_not_independent_channels() {
+    let channels = vec![
+        channel("a", vec![HostPolicyKind::BoundedInfluence]),
+        channel("b", vec![HostPolicyKind::BoundedInfluence]),
+        channel("c", vec![HostPolicyKind::BoundedInfluence]),
+    ];
+    let selected = BTreeMap::from([
+        ("a".into(), HostPolicyKind::BoundedInfluence),
+        ("b".into(), HostPolicyKind::BoundedInfluence),
+        ("c".into(), HostPolicyKind::BoundedInfluence),
+    ]);
+    let required = BTreeMap::from([("b".into(), vec!["trusted_snapshot".into()])]);
+    let result = negotiate_channels_for_scope(
+        &channels,
+        &selected,
+        &[HostPolicyKind::BoundedInfluence],
+        &[GuidanceScope::Global],
+        GuidanceScope::Global,
+        &required,
+        &[],
+        &[vec!["a".into(), "b".into()]],
+    )
+    .unwrap();
+    assert_eq!(result["a"], ChannelStatus::GroupUnavailable);
+    assert_eq!(result["b"], ChannelStatus::Unsupported);
+    assert_eq!(result["c"], ChannelStatus::Active);
+}
+
+#[test]
+fn declared_capability_enables_matching_channel_and_invalid_requirements_fail() {
+    let channels = vec![channel("a", vec![HostPolicyKind::BoundedInfluence])];
+    let selected = BTreeMap::from([("a".into(), HostPolicyKind::BoundedInfluence)]);
+    let required = BTreeMap::from([("a".into(), vec!["trusted_snapshot".into()])]);
+    let result = negotiate_channels_for_scope(
+        &channels,
+        &selected,
+        &[HostPolicyKind::BoundedInfluence],
+        &[GuidanceScope::Global],
+        GuidanceScope::Global,
+        &required,
+        &["trusted_snapshot".into()],
+        &[],
+    )
+    .unwrap();
+    assert_eq!(result["a"], ChannelStatus::Active);
+    let invalid = BTreeMap::from([("missing".into(), vec!["trusted_snapshot".into()])]);
+    assert!(negotiate_channels_for_scope(
+        &channels,
+        &selected,
+        &[HostPolicyKind::BoundedInfluence],
+        &[GuidanceScope::Global],
+        GuidanceScope::Global,
+        &invalid,
+        &[],
+        &[]
+    )
+    .is_err());
 }

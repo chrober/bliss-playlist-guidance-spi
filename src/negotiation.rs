@@ -11,6 +11,56 @@ pub enum ChannelStatus {
     GroupUnavailable,
 }
 
+/// Negotiate for one actual scoring scope and its required capabilities.
+pub fn negotiate_channels_for_scope(
+    channels: &[ChannelDescriptor],
+    selected: &BTreeMap<String, HostPolicyKind>,
+    host_policies: &[HostPolicyKind],
+    host_scopes: &[GuidanceScope],
+    requested_scope: GuidanceScope,
+    required_capabilities: &BTreeMap<String, Vec<String>>,
+    host_capabilities: &[String],
+    inseparable_groups: &[Vec<String>],
+) -> Result<BTreeMap<String, ChannelStatus>, String> {
+    let active_scopes = if host_scopes.contains(&requested_scope) {
+        vec![requested_scope]
+    } else {
+        vec![]
+    };
+    let mut result = negotiate_channels(
+        channels,
+        selected,
+        host_policies,
+        &active_scopes,
+        inseparable_groups,
+    )?;
+    for (channel, required) in required_capabilities {
+        let Some(status) = result.get_mut(channel) else {
+            return Err("capability requirement references an undeclared channel".into());
+        };
+        if required.iter().any(|capability| capability.is_empty()) {
+            return Err("empty capability identifier".into());
+        }
+        if *status == ChannelStatus::Active
+            && required
+                .iter()
+                .any(|capability| !host_capabilities.contains(capability))
+        {
+            *status = ChannelStatus::Unsupported;
+        }
+    }
+    for group in inseparable_groups {
+        if group.iter().any(|id| result[id] != ChannelStatus::Active) {
+            for id in group {
+                if result[id] == ChannelStatus::Active {
+                    result.insert(id.clone(), ChannelStatus::GroupUnavailable);
+                }
+            }
+        }
+    }
+    Ok(result)
+}
+
 pub fn negotiate_channels(
     channels: &[ChannelDescriptor],
     selected: &BTreeMap<String, HostPolicyKind>,
