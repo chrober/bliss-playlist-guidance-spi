@@ -460,6 +460,31 @@ pub fn decode_response(line: &str) -> Result<GuidanceResponse, serde_json::Error
     serde_json::from_str(line)
 }
 
+/// Accept only the v3 manifest belonging to the provider the host launched.
+/// This checks handshake identity, not transport size or full channel policy.
+pub fn decode_v3_manifest(
+    line: &str,
+    expected_provider_id: &str,
+) -> Result<Manifest, serde_json::Error> {
+    let response = decode_response(line)?;
+    let GuidanceResponse::Manifest(manifest) = response else {
+        return Err(<serde_json::Error as serde::de::Error>::custom(
+            "expected guidance manifest",
+        ));
+    };
+    if expected_provider_id.trim().is_empty()
+        || manifest.provider_id != expected_provider_id
+        || manifest.provider_version.trim().is_empty()
+        || manifest.spi_version != V3_SPI_VERSION
+        || manifest.protocol != V3_PROTOCOL_NAME
+    {
+        return Err(<serde_json::Error as serde::de::Error>::custom(
+            "invalid guidance manifest identity or protocol",
+        ));
+    }
+    Ok(manifest)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
