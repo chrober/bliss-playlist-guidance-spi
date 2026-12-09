@@ -114,6 +114,32 @@ pub struct ChannelDescriptor {
     pub supported_host_policies: Vec<policy::HostPolicyKind>,
 }
 
+/// A v3 channel declares its preparation requirements independently of its policies.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct V3ChannelDescriptor {
+    #[serde(flatten)]
+    pub channel: ChannelDescriptor,
+    #[serde(default)]
+    pub required_capabilities: Vec<String>,
+}
+
+/// Provider manifest for the v3 handshake; it does not change the v2 types.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct V3Manifest {
+    pub spi_version: u16,
+    pub provider_id: String,
+    pub provider_version: String,
+    pub protocol: String,
+    pub capabilities: Vec<Capability>,
+    pub channels: Vec<V3ChannelDescriptor>,
+    #[serde(default)]
+    pub inseparable_groups: Vec<Vec<String>>,
+    #[serde(default)]
+    pub required_context: Vec<String>,
+    #[serde(default)]
+    pub configuration_schema: Option<Value>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Candidate {
     pub candidate_id: String,
@@ -465,13 +491,14 @@ pub fn decode_response(line: &str) -> Result<GuidanceResponse, serde_json::Error
 pub fn decode_v3_manifest(
     line: &str,
     expected_provider_id: &str,
-) -> Result<Manifest, serde_json::Error> {
-    let response = decode_response(line)?;
-    let GuidanceResponse::Manifest(manifest) = response else {
+) -> Result<V3Manifest, serde_json::Error> {
+    let response: Value = serde_json::from_str(line)?;
+    if response.get("type").and_then(Value::as_str) != Some("manifest") {
         return Err(<serde_json::Error as serde::de::Error>::custom(
             "expected guidance manifest",
         ));
-    };
+    }
+    let manifest: V3Manifest = serde_json::from_value(response)?;
     if expected_provider_id.trim().is_empty()
         || manifest.provider_id != expected_provider_id
         || manifest.provider_version.trim().is_empty()
@@ -482,6 +509,32 @@ pub fn decode_v3_manifest(
             "invalid guidance manifest identity or protocol",
         ));
     }
+    let channels: Vec<_> = manifest
+        .channels
+        .iter()
+        .map(|channel| channel.channel.clone())
+        .collect();
+    let requirements = manifest
+        .channels
+        .iter()
+        .map(|channel| {
+            (
+                channel.channel.channel.clone(),
+                channel.required_capabilities.clone(),
+            )
+        })
+        .collect();
+    negotiation::diagnose_channels_for_scope(
+        &channels,
+        &Default::default(),
+        &[],
+        &[],
+        GuidanceScope::Global,
+        &requirements,
+        &[],
+        &manifest.inseparable_groups,
+    )
+    .map_err(<serde_json::Error as serde::de::Error>::custom)?;
     Ok(manifest)
 }
 

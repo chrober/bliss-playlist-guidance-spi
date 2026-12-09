@@ -62,3 +62,32 @@ fn provider_manifest_must_match_handshake_and_expected_identity() {
     )
     .is_err());
 }
+
+#[test]
+fn manifest_retains_channel_requirements_and_atomic_groups() {
+    let message = json!({
+        "type": "manifest", "spi_version": 3,
+        "provider_id": "example-provider", "provider_version": "1.0",
+        "protocol": "bliss-guidance-jsonl-v3", "capabilities": [],
+        "channels": [
+            {"channel":"rating", "scopes":["global"], "supported_host_policies":["bounded_influence"], "required_capabilities":["read_only_resources"]},
+            {"channel":"confidence", "scopes":["global"], "supported_host_policies":["bounded_influence"], "required_capabilities":[]}
+        ],
+        "inseparable_groups": [["rating", "confidence"]]
+    });
+    let manifest = decode_v3_manifest(&message.to_string(), "example-provider").unwrap();
+    let encoded = serde_json::to_value(manifest).unwrap();
+    assert_eq!(
+        encoded["channels"][0]["required_capabilities"],
+        json!(["read_only_resources"])
+    );
+    assert_eq!(
+        encoded["inseparable_groups"],
+        json!([["rating", "confidence"]])
+    );
+    let mut invalid = message.clone();
+    invalid["inseparable_groups"] = json!([["rating", "missing"]]);
+    assert!(decode_v3_manifest(&invalid.to_string(), "example-provider").is_err());
+    invalid["inseparable_groups"] = json!([["rating"], ["rating"]]);
+    assert!(decode_v3_manifest(&invalid.to_string(), "example-provider").is_err());
+}
