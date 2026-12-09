@@ -13,6 +13,8 @@ pub mod policy;
 
 pub const SPI_VERSION: u16 = 2;
 pub const PROTOCOL_NAME: &str = "bliss-guidance-jsonl-v2";
+pub const V3_SPI_VERSION: u16 = 3;
+pub const V3_PROTOCOL_NAME: &str = "bliss-guidance-jsonl-v3";
 pub const GUIDANCE_LOG_EVENT_VERSION: &str = "guidance_log_event_v1";
 pub const GUIDANCE_LOG_EVENTS_KEY: &str = "log_events_v1";
 pub const MAX_GUIDANCE_LOG_EVENTS: usize = 64;
@@ -23,6 +25,14 @@ pub const MAX_GUIDANCE_LOG_EVENT_BYTES: usize = 16 * 1024;
 pub enum GuidanceRequest {
     Describe {
         spi_version: u16,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        protocol: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        supported_scopes: Option<Vec<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        supported_host_policies: Option<Vec<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preparation_capabilities: Option<Vec<String>>,
     },
     Prepare {
         spi_version: u16,
@@ -404,6 +414,45 @@ pub fn encode<T: Serialize>(value: &T) -> Result<String, serde_json::Error> {
 
 pub fn decode_request(line: &str) -> Result<GuidanceRequest, serde_json::Error> {
     serde_json::from_str(line)
+}
+
+/// Decode a v3 request and reject incompatible protocol versions.
+pub fn decode_v3_request(line: &str) -> Result<GuidanceRequest, serde_json::Error> {
+    let request = decode_request(line)?;
+    let version = match &request {
+        GuidanceRequest::Describe { spi_version, .. }
+        | GuidanceRequest::Prepare { spi_version, .. }
+        | GuidanceRequest::Score { spi_version, .. }
+        | GuidanceRequest::Close { spi_version } => *spi_version,
+    };
+    if version != V3_SPI_VERSION {
+        return Err(<serde_json::Error as serde::de::Error>::custom(
+            "unsupported guidance request version",
+        ));
+    }
+    if let GuidanceRequest::Describe {
+        protocol,
+        supported_scopes,
+        supported_host_policies,
+        preparation_capabilities,
+        ..
+    } = &request
+    {
+        if protocol.as_deref() != Some(V3_PROTOCOL_NAME) {
+            return Err(<serde_json::Error as serde::de::Error>::custom(
+                "unsupported guidance handshake version or protocol",
+            ));
+        }
+        if supported_scopes.is_none()
+            || supported_host_policies.is_none()
+            || preparation_capabilities.is_none()
+        {
+            return Err(<serde_json::Error as serde::de::Error>::custom(
+                "guidance handshake is missing host capability declarations",
+            ));
+        }
+    }
+    Ok(request)
 }
 
 pub fn decode_response(line: &str) -> Result<GuidanceResponse, serde_json::Error> {

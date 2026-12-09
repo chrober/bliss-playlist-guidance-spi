@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/chrober/bliss-playlist-guidance-spi/schemas/guidance-describe-v3.schema.json",
+  "title": "Bliss guidance v3 host describe request",
+  "type": "object",
+  "required": [
+    "type",
+    "spi_version",
+    "protocol",
+    "supported_scopes",
+    "supported_host_policies",
+    "preparation_capabilities"
+  ],
+  "properties": {
+    "type": { "const": "describe" },
+    "spi_version": { "const": 3 },
+    "protocol": { "const": "bliss-guidance-jsonl-v3" },
+    "supported_scopes": { "type": "array", "items": { "type": "string" } },
+    "supported_host_policies": { "type": "array", "items": { "type": "string" } },
+    "preparation_capabilities": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,38 @@
+use bliss_playlist_guidance_spi::{decode_v3_request, GuidanceRequest};
+use serde_json::json;
+
+#[test]
+fn describe_preserves_host_capability_declarations() {
+    let message = json!({
+        "type": "describe", "spi_version": 3,
+        "protocol": "bliss-guidance-jsonl-v3",
+        "supported_scopes": ["global", "edge"],
+        "supported_host_policies": ["bounded_influence", "target_share"],
+        "preparation_capabilities": ["read_only_resources"]
+    });
+    let request: GuidanceRequest = serde_json::from_value(message.clone()).unwrap();
+    assert_eq!(serde_json::to_value(request).unwrap(), message);
+}
+
+#[test]
+fn describe_rejects_old_versions_wrong_protocol_and_missing_declarations() {
+    let valid = json!({
+        "type": "describe", "spi_version": 3,
+        "protocol": "bliss-guidance-jsonl-v3",
+        "supported_scopes": ["global"],
+        "supported_host_policies": ["bounded_influence"],
+        "preparation_capabilities": []
+    });
+    let parsed = decode_v3_request(&valid.to_string()).unwrap();
+    assert_eq!(serde_json::to_value(parsed).unwrap(), valid);
+    let mut old = valid.clone();
+    old["spi_version"] = json!(2);
+    assert!(decode_v3_request(&old.to_string()).is_err());
+    let mut wrong = valid.clone();
+    wrong["protocol"] = json!("bliss-guidance-jsonl-v2");
+    assert!(decode_v3_request(&wrong.to_string()).is_err());
+    let mut missing = valid;
+    missing.as_object_mut().unwrap().remove("supported_scopes");
+    assert!(decode_v3_request(&missing.to_string()).is_err());
+    assert!(decode_v3_request(&json!({"type":"close","spi_version":2}).to_string()).is_err());
+}

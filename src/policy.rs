@@ -3,16 +3,38 @@
 //! Providers report observations. Hosts decide whether and how those
 //! observations influence an already Bliss-qualified candidate pool.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// The two host policies shared by current and future Bliss-first hosts.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HostPolicyKind {
     /// Multiply one candidate's score by a bounded function of its signal.
     BoundedInfluence,
     /// Calibrate supported candidates to a desired share inside a fixed pool.
     TargetShare,
+    /// An unfamiliar policy identifier, retained for diagnostics only.
+    Unknown(String),
+}
+
+impl Serialize for HostPolicyKind {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(match self {
+            Self::BoundedInfluence => "bounded_influence",
+            Self::TargetShare => "target_share",
+            Self::Unknown(name) => name,
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for HostPolicyKind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Ok(match name.as_str() {
+            "bounded_influence" => Self::BoundedInfluence,
+            "target_share" => Self::TargetShare,
+            _ => Self::Unknown(name),
+        })
+    }
 }
 
 /// A host's policy for one provider-local guidance channel.
