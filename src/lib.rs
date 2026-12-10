@@ -1277,11 +1277,25 @@ pub fn filter_v3_prepare(
 pub fn validate_v3_target_share(
     sessions: &[(&V3NegotiationReport, &V3GuidanceRequest)],
 ) -> Result<(), &'static str> {
-    let mut providers = std::collections::BTreeSet::new();
-    let mut active_targets = 0;
+    let mut provider_scopes = std::collections::BTreeSet::new();
+    let mut provider_selections = std::collections::BTreeMap::new();
+    let mut active_targets = std::collections::BTreeSet::new();
     for (report, prepare) in sessions {
-        if report.provider_id.trim().is_empty() || !providers.insert(&report.provider_id) {
-            return Err("empty or duplicate provider identity");
+        let scope = match report.scope {
+            GuidanceScope::Global => "global",
+            GuidanceScope::Edge => "edge",
+        };
+        if report.provider_id.trim().is_empty()
+            || !provider_scopes.insert((&report.provider_id, scope))
+        {
+            return Err("empty or duplicate provider scope");
+        }
+        if let Some(previous) =
+            provider_selections.insert(&report.provider_id, &report.selected_channels)
+        {
+            if previous != &report.selected_channels {
+                return Err("inconsistent provider selections across scopes");
+            }
         }
         let V3GuidanceRequest::Prepare {
             spi_version,
@@ -1305,8 +1319,8 @@ pub fn validate_v3_target_share(
                 && matches!(selected.policy, policy::HostPolicyKind::TargetShare)
                 && selected.target_percent.unwrap_or(0) > 0
             {
-                active_targets += 1;
-                if active_targets > 1 {
+                active_targets.insert((&report.provider_id, &selected.channel));
+                if active_targets.len() > 1 {
                     return Err("multiple active target-share policies");
                 }
             }

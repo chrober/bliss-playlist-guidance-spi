@@ -199,6 +199,9 @@ fn cross_provider_target_share_conflicts_are_detected_but_zero_is_neutral() {
     let p2 = prepare(25);
     let zero = prepare(0);
     assert!(validate_v3_target_share(&[(&one, &p1)]).is_ok());
+    let mut one_edge = one.clone();
+    one_edge.scope = GuidanceScope::Edge;
+    assert!(validate_v3_target_share(&[(&one, &p1), (&one_edge, &p1)]).is_ok());
     assert!(validate_v3_target_share(&[(&one, &p1), (&two, &p2)]).is_err());
     assert!(validate_v3_target_share(&[(&one, &p1), (&two_zero, &zero)]).is_ok());
 }
