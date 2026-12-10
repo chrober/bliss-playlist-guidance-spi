@@ -1,0 +1,58 @@
+use std::collections::BTreeSet;
+
+use bliss_playlist_guidance_spi::{
+    decode_response, decode_v3_manifest, decode_v3_request, negotiate_v3_manifest,
+    validate_v3_score_context, validate_v3_scores, GuidanceScope,
+};
+use serde_json::{json, Value};
+
+#[test]
+fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
+    let schema: Value =
+        serde_json::from_str(include_str!("../schemas/guidance-addon-spi-v3.schema.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    let describe = json!({"type":"describe", "spi_version":3, "protocol":"bliss-guidance-jsonl-v3", "supported_scopes":["edge"], "supported_host_policies":["bounded_influence"], "preparation_capabilities":["read_only_resources"]});
+    let manifest = json!({"type":"manifest", "spi_version":3, "provider_id":"independent-example", "provider_version":"1.0", "protocol":"bliss-guidance-jsonl-v3", "capabilities":["future_capability"], "channels":[
+      {"channel":"personal_rating", "scopes":["edge"], "supported_host_policies":["bounded_influence"], "required_capabilities":["read_only_resources"]},
+      {"channel":"future_signal", "scopes":["edge"], "supported_host_policies":["future_policy"]}
+    ]});
+    let prepare = json!({"type":"prepare", "spi_version":3, "job_id":"job", "options":{}, "artifacts":[], "resources":[], "anchors":[{"anchor_id":"left", "candidate_id":"source"}], "selected_channels":[
+      {"channel":"personal_rating", "policy":"bounded_influence", "weight":0.0},
+      {"channel":"future_signal", "policy":"future_policy", "weight":0.5}
+    ]});
+    let prepared = json!({"type":"prepared", "provider_id":"independent-example", "snapshot_id":null, "diagnostics":{}});
+    let score = json!({"type":"score", "spi_version":3, "request_id":"batch1", "context":{"scope":"edge", "left_anchor_id":"left"}, "candidates":[{"candidate_id":"a"}, {"candidate_id":"b"}]});
+    let scores = json!({"type":"scores", "provider_id":"independent-example", "request_id":"batch1", "signals":[{"candidate_id":"a", "channel":"personal_rating", "scope":"edge", "score":-0.7, "confidence":0.8}], "diagnostics":{}});
+    let close = json!({"type":"close", "spi_version":3});
+    let closed = json!({"type":"closed", "provider_id":"independent-example"});
+    for message in [
+        &describe, &manifest, &prepare, &prepared, &score, &scores, &close, &closed,
+    ] {
+        assert!(validator.is_valid(message), "schema rejected {message}");
+    }
+    let describe = decode_v3_request(&describe.to_string()).unwrap();
+    let manifest = decode_v3_manifest(&manifest.to_string(), "independent-example").unwrap();
+    let prepare = decode_v3_request(&prepare.to_string()).unwrap();
+    let decisions =
+        negotiate_v3_manifest(&describe, &manifest, &prepare, GuidanceScope::Edge).unwrap();
+    assert_eq!(
+        serde_json::to_value(&decisions["personal_rating"]).unwrap()["status"],
+        "active"
+    );
+    assert_eq!(
+        serde_json::to_value(&decisions["future_signal"]).unwrap()["reason"],
+        "unknown_policy"
+    );
+    let score = decode_v3_request(&score.to_string()).unwrap();
+    assert!(validate_v3_score_context(&prepare, &score).is_ok());
+    let scores = decode_response(&scores.to_string()).unwrap();
+    assert!(validate_v3_scores(
+        &score,
+        &scores,
+        "independent-example",
+        &BTreeSet::from(["personal_rating".to_owned()])
+    )
+    .is_ok());
+    assert!(decode_v3_request(&close.to_string()).is_ok());
+    assert!(decode_response(&closed.to_string()).is_ok());
+}
