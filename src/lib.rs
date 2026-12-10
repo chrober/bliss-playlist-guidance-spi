@@ -279,6 +279,31 @@ pub struct GuidanceSignal {
     pub observation: Option<Value>,
 }
 
+/// A provider-owned localization key and scalar arguments, never rendered HTML.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct V3Explanation {
+    pub message_key: String,
+    #[serde(default)]
+    pub parameters: std::collections::BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct V3GuidanceSignal {
+    #[serde(flatten)]
+    pub signal: GuidanceSignal,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub explanations: Vec<V3Explanation>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename = "scores")]
+pub struct V3ScoreResponse {
+    pub provider_id: String,
+    pub request_id: String,
+    pub signals: Vec<V3GuidanceSignal>,
+    pub diagnostics: Diagnostics,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Diagnostics {
     #[serde(default)]
@@ -591,6 +616,55 @@ pub fn decode_v3_request(line: &str) -> Result<V3GuidanceRequest, serde_json::Er
 
 pub fn decode_response(line: &str) -> Result<GuidanceResponse, serde_json::Error> {
     serde_json::from_str(line)
+}
+
+/// Decode v3 score explanations without losing their structured data.
+pub fn decode_v3_scores(line: &str) -> Result<V3ScoreResponse, serde_json::Error> {
+    let response: V3ScoreResponse = serde_json::from_str(line)?;
+    for signal in &response.signals {
+        if signal.explanations.len() > 8 {
+            return Err(<serde_json::Error as serde::de::Error>::custom(
+                "too many guidance explanations",
+            ));
+        }
+        for explanation in &signal.explanations {
+            if explanation.message_key.trim().is_empty()
+                || explanation.message_key.len() > 128
+                || explanation.parameters.len() > 16
+                || explanation.parameters.iter().any(|(key, value)| {
+                    key.trim().is_empty()
+                        || key.len() > 128
+                        || matches!(value, Value::Array(_) | Value::Object(_))
+                })
+                || serde_json::to_vec(explanation)?.len() > 4096
+            {
+                return Err(<serde_json::Error as serde::de::Error>::custom(
+                    "invalid guidance explanation",
+                ));
+            }
+        }
+    }
+    Ok(response)
+}
+
+/// Apply batch validation without discarding v3 explanations from the caller's response.
+pub fn validate_v3_score_response(
+    request: &V3GuidanceRequest,
+    response: &V3ScoreResponse,
+    expected_provider_id: &str,
+    active_channels: &std::collections::BTreeSet<String>,
+) -> Result<(), &'static str> {
+    let compatible = GuidanceResponse::Scores {
+        provider_id: response.provider_id.clone(),
+        request_id: response.request_id.clone(),
+        signals: response
+            .signals
+            .iter()
+            .map(|signal| signal.signal.clone())
+            .collect(),
+        diagnostics: response.diagnostics.clone(),
+    };
+    validate_v3_scores(request, &compatible, expected_provider_id, active_channels)
 }
 
 /// Verify that scoring context uses only host anchor tokens prepared in this session.

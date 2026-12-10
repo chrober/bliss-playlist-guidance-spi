@@ -1,12 +1,48 @@
 use bliss_playlist_guidance_spi::{
-    decode_response, decode_v3_request, validate_v3_score_context, validate_v3_scores,
-    V3GuidanceRequest,
+    decode_response, decode_v3_request, decode_v3_scores, validate_v3_score_context,
+    validate_v3_score_response, validate_v3_scores, V3GuidanceRequest,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
 fn score_request() -> V3GuidanceRequest {
     decode_v3_request(&json!({"type":"score", "spi_version":3, "request_id":"r1", "context":{"scope":"global"}, "candidates":[{"candidate_id":"a"}, {"candidate_id":"b"}]}).to_string()).unwrap()
+}
+
+#[test]
+fn score_response_preserves_bounded_structured_explanations() {
+    let response = scores(
+        json!([{"candidate_id":"a", "channel":"rating", "scope":"global", "score":0.7, "confidence":1.0, "explanations":[{"message_key":"rating.observed", "parameters":{"stars":4, "label":"liked"}}]}]),
+    );
+    let decoded = decode_v3_scores(&response.to_string()).unwrap();
+    assert!(validate_v3_score_response(
+        &score_request(),
+        &decoded,
+        "example",
+        &BTreeSet::from(["rating".to_owned()])
+    )
+    .is_ok());
+    let encoded = serde_json::to_value(decoded).unwrap();
+    assert_eq!(
+        encoded["signals"][0]["explanations"][0]["message_key"],
+        "rating.observed"
+    );
+    assert_eq!(
+        encoded["signals"][0]["explanations"][0]["parameters"]["stars"],
+        4
+    );
+    let mut invalid = response.clone();
+    invalid["signals"][0]["explanations"][0]["parameters"]["stars"] =
+        json!({"nested":"unsupported"});
+    assert!(decode_v3_scores(&invalid.to_string()).is_err());
+    let schema: Value =
+        serde_json::from_str(include_str!("../schemas/guidance-addon-spi-v3.schema.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    assert!(validator.is_valid(&response));
+    assert!(!validator.is_valid(&invalid));
+    invalid = response;
+    invalid["signals"][0]["explanations"][0]["message_key"] = json!("");
+    assert!(decode_v3_scores(&invalid.to_string()).is_err());
 }
 
 #[test]

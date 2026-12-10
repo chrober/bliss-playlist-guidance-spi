@@ -91,6 +91,14 @@ finite scores in `[-1, 1]` and finite confidence in `[0, 1]`. An invalid batch
 is rejected rather than silently clamped or assigned to another candidate.
 Structured observations and diagnostic events are data for host-owned output;
 they do not authorize a provider to choose tracks or render host log lines.
+An optional per-signal `explanations` array supplies provider-owned
+`message_key` identifiers and scalar `parameters` for a host to localize and
+render using trusted provider metadata. Unknown keys require a safe generic
+fallback; providers must not send secrets or rendered HTML. There may be at
+most eight explanations per signal, each with at most 16 parameters and 4 KiB
+of encoded JSON. Hosts must escape values for their output context. The
+provider descriptor and host integration still need to agree on the actual
+translation-key catalog; the native SPI does not load localization files.
 
 ## Failure, ownership and cleanup
 
