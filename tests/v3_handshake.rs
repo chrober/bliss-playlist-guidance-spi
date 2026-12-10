@@ -109,3 +109,21 @@ fn manifest_preserves_unknown_capabilities_without_disabling_known_channels() {
         json!(["global_candidate_guidance", "future_capability"])
     );
 }
+
+#[test]
+fn manifest_schema_and_decoder_reject_channels_without_a_scope() {
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/guidance-manifest-v3.schema.json")).unwrap();
+    let message = json!({
+        "type":"manifest", "spi_version":3, "provider_id":"example", "provider_version":"1",
+        "protocol":"bliss-guidance-jsonl-v3", "capabilities":[],
+        "channels":[{"channel":"rating", "scopes":[]}]
+    });
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    assert!(!validator.is_valid(&message));
+    assert!(decode_v3_manifest(&message.to_string(), "example").is_err());
+    let mut valid = message;
+    valid["channels"][0]["scopes"] = json!(["global"]);
+    assert!(validator.is_valid(&valid));
+    assert!(decode_v3_manifest(&valid.to_string(), "example").is_ok());
+}

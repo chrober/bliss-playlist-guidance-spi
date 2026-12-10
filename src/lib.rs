@@ -566,6 +566,15 @@ pub fn decode_v3_manifest(
             "invalid guidance manifest identity or protocol",
         ));
     }
+    if manifest
+        .channels
+        .iter()
+        .any(|channel| channel.channel.scopes.is_empty())
+    {
+        return Err(<serde_json::Error as serde::de::Error>::custom(
+            "guidance channel has no scope",
+        ));
+    }
     let channels: Vec<_> = manifest
         .channels
         .iter()
