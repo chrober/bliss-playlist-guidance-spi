@@ -56,7 +56,10 @@ pub fn diagnose_channels_for_scope(
         if !channels.iter().any(|channel| &channel.channel == id) {
             return Err("capability requirement references an undeclared channel".into());
         }
-        if required.iter().any(|capability| capability.is_empty()) {
+        if required
+            .iter()
+            .any(|capability| capability.trim().is_empty())
+        {
             return Err("empty capability identifier".into());
         }
     }
@@ -183,7 +186,7 @@ pub fn negotiate_channels(
 ) -> Result<BTreeMap<String, ChannelStatus>, String> {
     let mut result = BTreeMap::new();
     for channel in channels {
-        if channel.channel.is_empty() || result.contains_key(&channel.channel) {
+        if channel.channel.trim().is_empty() || result.contains_key(&channel.channel) {
             return Err("empty or duplicate channel identifier".into());
         }
         let status = match selected.get(&channel.channel) {

@@ -261,6 +261,20 @@ fn manifest_rejects_oversized_input_before_parsing() {
 }
 
 #[test]
+fn manifest_rejects_whitespace_only_identifiers() {
+    let mut message = json!({"type":"manifest", "spi_version":3, "provider_id":"example", "provider_version":"1", "protocol":"bliss-guidance-jsonl-v3", "capabilities":[], "channels":[{"channel":" ", "scopes":["global"], "supported_host_policies":["bounded_influence"]}]});
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/guidance-manifest-v3.schema.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    assert!(!validator.is_valid(&message));
+    assert!(decode_v3_manifest(&message.to_string(), "example").is_err());
+    message["channels"][0]["channel"] = json!("rating");
+    message["channels"][0]["required_capabilities"] = json!(["  "]);
+    assert!(!validator.is_valid(&message));
+    assert!(decode_v3_manifest(&message.to_string(), "example").is_err());
+}
+
+#[test]
 fn prepare_rejects_contradictory_known_policy_parameters() {
     let mut message = json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[{"channel":"a", "policy":"target_share", "weight":0.0}]});
     assert!(decode_v3_request(&message.to_string()).is_err());

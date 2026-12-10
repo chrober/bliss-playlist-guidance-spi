@@ -10,7 +10,7 @@
     { "$ref": "#/$defs/close" }, { "$ref": "#/$defs/closed" }, { "$ref": "#/$defs/error" }
   ],
   "$defs": {
-    "id": { "type": "string", "minLength": 1 },
+    "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
     "ids": { "type": "array", "items": { "$ref": "#/$defs/id" } },
     "describe": {
       "type": "object", "required": ["type", "spi_version", "protocol", "supported_scopes", "supported_host_policies", "preparation_capabilities"],

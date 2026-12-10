@@ -873,10 +873,22 @@ pub fn decode_v3_manifest(
         ));
     }
     if manifest.channels.iter().any(|channel| {
-        channel.scopes.is_empty() || channel.scopes.iter().any(|scope| scope.trim().is_empty())
-    }) {
+        channel.scopes.is_empty()
+            || channel.scopes.iter().any(|scope| scope.trim().is_empty())
+            || channel.supported_host_policies.iter().any(
+                |p| matches!(p, policy::HostPolicyKind::Unknown(name) if name.trim().is_empty()),
+            )
+    }) || manifest
+        .capabilities
+        .iter()
+        .any(|value| value.trim().is_empty())
+        || manifest
+            .required_context
+            .iter()
+            .any(|value| value.trim().is_empty())
+    {
         return Err(<serde_json::Error as serde::de::Error>::custom(
-            "guidance channel has no scope",
+            "invalid guidance manifest channel or identifier",
         ));
     }
     let channels: Vec<_> = manifest
