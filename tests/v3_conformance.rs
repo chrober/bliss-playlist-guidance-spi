@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use bliss_playlist_guidance_spi::{
     decode_response, decode_v3_manifest, decode_v3_request, negotiate_v3_manifest,
-    negotiate_v3_report, validate_v3_score_context, validate_v3_scores, GuidanceScope,
+    negotiate_v3_report, validate_v3_score_context, validate_v3_scores, validate_v3_target_share,
+    GuidanceScope,
 };
 use serde_json::{json, Value};
 
@@ -77,4 +78,32 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
     .is_ok());
     assert!(decode_v3_request(&close.to_string()).is_ok());
     assert!(decode_response(&closed.to_string()).is_ok());
+}
+
+#[test]
+fn cross_provider_target_share_conflicts_are_detected_but_zero_is_neutral() {
+    use bliss_playlist_guidance_spi::negotiation::{ChannelDiagnostic, ChannelStatus};
+    use bliss_playlist_guidance_spi::V3NegotiationReport;
+    let report = |provider: &str| V3NegotiationReport {
+        provider_id: provider.into(),
+        channels: std::collections::BTreeMap::from([(
+            "artist".into(),
+            ChannelDiagnostic {
+                status: ChannelStatus::Active,
+                reason: None,
+                details: vec![],
+            },
+        )]),
+    };
+    let prepare = |target: u8| {
+        decode_v3_request(&json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[{"channel":"artist", "policy":"target_share", "weight":0.0, "target_percent":target}]}).to_string()).unwrap()
+    };
+    let one = report("one");
+    let two = report("two");
+    let p1 = prepare(50);
+    let p2 = prepare(25);
+    let zero = prepare(0);
+    assert!(validate_v3_target_share(&[(&one, &p1)]).is_ok());
+    assert!(validate_v3_target_share(&[(&one, &p1), (&two, &p2)]).is_err());
+    assert!(validate_v3_target_share(&[(&one, &p1), (&two, &zero)]).is_ok());
 }

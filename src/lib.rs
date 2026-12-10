@@ -850,6 +850,46 @@ pub fn negotiate_v3_report(
     })
 }
 
+/// Enforce the host's single active target-share rule across provider sessions.
+/// A zero target is explicitly neutral and does not occupy that slot.
+pub fn validate_v3_target_share(
+    sessions: &[(&V3NegotiationReport, &V3GuidanceRequest)],
+) -> Result<(), &'static str> {
+    let mut providers = std::collections::BTreeSet::new();
+    let mut active_targets = 0;
+    for (report, prepare) in sessions {
+        if report.provider_id.trim().is_empty() || !providers.insert(&report.provider_id) {
+            return Err("empty or duplicate provider identity");
+        }
+        let V3GuidanceRequest::Prepare {
+            spi_version,
+            selected_channels,
+            ..
+        } = prepare
+        else {
+            return Err("expected a prepare request");
+        };
+        if *spi_version != V3_SPI_VERSION {
+            return Err("unsupported request version");
+        }
+        for selected in selected_channels {
+            let Some(diagnostic) = report.channels.get(&selected.channel) else {
+                return Err("selected channel missing from negotiation report");
+            };
+            if diagnostic.status == negotiation::ChannelStatus::Active
+                && matches!(selected.policy, policy::HostPolicyKind::TargetShare)
+                && selected.target_percent.unwrap_or(0) > 0
+            {
+                active_targets += 1;
+                if active_targets > 1 {
+                    return Err("multiple active target-share policies");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
