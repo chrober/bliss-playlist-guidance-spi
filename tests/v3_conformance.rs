@@ -283,6 +283,22 @@ fn family_rule_must_be_supported_without_disabling_independent_channels() {
         serde_json::to_value(&result.channels["independent"]).unwrap()["status"],
         "active"
     );
+    let mut grouped = manifest.clone();
+    grouped
+        .inseparable_groups
+        .push(vec!["history".into(), "independent".into()]);
+    let grouped_report = negotiate_v3_report(
+        "example",
+        &decode_v3_request(&describe.to_string()).unwrap(),
+        &grouped,
+        &prepare,
+        GuidanceScope::Global,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&grouped_report.channels["independent"]).unwrap()["status"],
+        "group_unavailable"
+    );
     describe["aggregation_capabilities"] = json!(["bounded_signal_families_v1"]);
     let result = negotiate_v3_report(
         "example",
