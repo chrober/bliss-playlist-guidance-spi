@@ -550,6 +550,11 @@ pub fn decode_v3_request(line: &str) -> Result<V3GuidanceRequest, serde_json::Er
                 || !selected.weight.is_finite()
                 || !(-1.0..=1.0).contains(&selected.weight)
                 || selected.target_percent.is_some_and(|target| target > 100)
+                || matches!(&selected.policy, policy::HostPolicyKind::Unknown(name) if name.trim().is_empty())
+                || matches!(selected.policy, policy::HostPolicyKind::TargetShare)
+                    && selected.target_percent.is_none()
+                || matches!(selected.policy, policy::HostPolicyKind::BoundedInfluence)
+                    && selected.target_percent.is_some()
             {
                 return Err(<serde_json::Error as serde::de::Error>::custom(
                     "invalid or duplicate selected channel",

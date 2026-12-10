@@ -13,6 +13,9 @@ fn lifecycle_schema_accepts_v3_and_rejects_mismatched_or_invalid_messages() {
     assert!(validator.is_valid(&score));
     assert!(validator.is_valid(&scores));
     assert!(validator.is_valid(&prepare));
+    let mut invalid_policy = prepare.clone();
+    invalid_policy["selected_channels"][0]["policy"] = json!("target_share");
+    assert!(!validator.is_valid(&invalid_policy));
     let mut invalid_prepare = prepare;
     invalid_prepare
         .as_object_mut()

@@ -229,3 +229,18 @@ fn manifest_rejects_oversized_input_before_parsing() {
         "unexpected diagnostic: {error}"
     );
 }
+
+#[test]
+fn prepare_rejects_contradictory_known_policy_parameters() {
+    let mut message = json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[{"channel":"a", "policy":"target_share", "weight":0.0}]});
+    assert!(decode_v3_request(&message.to_string()).is_err());
+    message["selected_channels"][0]["target_percent"] = json!(0);
+    assert!(decode_v3_request(&message.to_string()).is_ok());
+    message["selected_channels"][0]["policy"] = json!("bounded_influence");
+    assert!(decode_v3_request(&message.to_string()).is_err());
+    message["selected_channels"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("target_percent");
+    assert!(decode_v3_request(&message.to_string()).is_ok());
+}
