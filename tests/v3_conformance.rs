@@ -61,6 +61,14 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
     )
     .unwrap();
     let filtered = filter_v3_prepare(&prepare, &[&report]).unwrap();
+    let mut changed = prepare.clone();
+    if let bliss_playlist_guidance_spi::V3GuidanceRequest::Prepare {
+        selected_channels, ..
+    } = &mut changed
+    {
+        selected_channels[0].weight = 0.9;
+    }
+    assert!(filter_v3_prepare(&changed, &[&report]).is_err());
     let filtered_json = serde_json::to_value(&filtered).unwrap();
     assert_eq!(
         filtered_json["selected_channels"].as_array().unwrap().len(),
@@ -112,6 +120,14 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
     )
     .is_ok());
     assert!(validate_v3_score_exchange(&filtered, &score, &scores, &report).is_ok());
+    let mut changed_filtered = filtered.clone();
+    if let bliss_playlist_guidance_spi::V3GuidanceRequest::Prepare {
+        selected_channels, ..
+    } = &mut changed_filtered
+    {
+        selected_channels[0].weight = 0.9;
+    }
+    assert!(validate_v3_score_exchange(&changed_filtered, &score, &scores, &report).is_err());
     let mut wrong_scope = report.clone();
     wrong_scope.scope = GuidanceScope::Global;
     assert!(validate_v3_score_exchange(&filtered, &score, &scores, &wrong_scope).is_err());
@@ -141,9 +157,11 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
 fn cross_provider_target_share_conflicts_are_detected_but_zero_is_neutral() {
     use bliss_playlist_guidance_spi::negotiation::{ChannelDiagnostic, ChannelStatus};
     use bliss_playlist_guidance_spi::V3NegotiationReport;
-    let report = |provider: &str| V3NegotiationReport {
+    let report = |provider: &str, target: u8| {
+        V3NegotiationReport {
         provider_id: provider.into(),
         scope: GuidanceScope::Global,
+        selected_channels: std::collections::BTreeMap::from([("artist".into(), serde_json::from_value(json!({"channel":"artist", "policy":"target_share", "weight":0.0, "target_percent":target})).unwrap())]),
         channels: std::collections::BTreeMap::from([(
             "artist".into(),
             ChannelDiagnostic {
@@ -152,18 +170,20 @@ fn cross_provider_target_share_conflicts_are_detected_but_zero_is_neutral() {
                 details: vec![],
             },
         )]),
+    }
     };
     let prepare = |target: u8| {
         decode_v3_request(&json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[{"channel":"artist", "policy":"target_share", "weight":0.0, "target_percent":target}]}).to_string()).unwrap()
     };
-    let one = report("one");
-    let two = report("two");
+    let one = report("one", 50);
+    let two = report("two", 25);
+    let two_zero = report("two", 0);
     let p1 = prepare(50);
     let p2 = prepare(25);
     let zero = prepare(0);
     assert!(validate_v3_target_share(&[(&one, &p1)]).is_ok());
     assert!(validate_v3_target_share(&[(&one, &p1), (&two, &p2)]).is_err());
-    assert!(validate_v3_target_share(&[(&one, &p1), (&two, &zero)]).is_ok());
+    assert!(validate_v3_target_share(&[(&one, &p1), (&two_zero, &zero)]).is_ok());
 }
 
 #[test]
@@ -178,6 +198,22 @@ fn prepare_filter_preserves_channels_active_in_either_requested_scope() {
     let global = V3NegotiationReport {
         provider_id: "provider".into(),
         scope: GuidanceScope::Global,
+        selected_channels: std::collections::BTreeMap::from([
+            (
+                "a".into(),
+                serde_json::from_value(
+                    json!({"channel":"a", "policy":"bounded_influence", "weight":0.0}),
+                )
+                .unwrap(),
+            ),
+            (
+                "b".into(),
+                serde_json::from_value(
+                    json!({"channel":"b", "policy":"bounded_influence", "weight":0.5}),
+                )
+                .unwrap(),
+            ),
+        ]),
         channels: std::collections::BTreeMap::from([
             ("a".into(), decision(ChannelStatus::Active)),
             ("b".into(), decision(ChannelStatus::Unsupported)),
@@ -186,6 +222,7 @@ fn prepare_filter_preserves_channels_active_in_either_requested_scope() {
     let edge = V3NegotiationReport {
         provider_id: "provider".into(),
         scope: GuidanceScope::Edge,
+        selected_channels: global.selected_channels.clone(),
         channels: std::collections::BTreeMap::from([
             ("a".into(), decision(ChannelStatus::Unsupported)),
             ("b".into(), decision(ChannelStatus::Active)),

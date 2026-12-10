@@ -222,11 +222,12 @@ pub struct V3SignalFamily {
 }
 
 /// Structured host-owned negotiation outcome, suitable for generic reporting.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct V3NegotiationReport {
     pub provider_id: String,
     pub scope: GuidanceScope,
     pub channels: std::collections::BTreeMap<String, negotiation::ChannelDiagnostic>,
+    pub selected_channels: std::collections::BTreeMap<String, V3ChannelSelection>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -805,6 +806,12 @@ pub fn validate_v3_score_exchange(
     if report.scope != context.scope {
         return Err("negotiation scope mismatch");
     }
+    if selected_channels
+        .iter()
+        .any(|entry| report.selected_channels.get(&entry.channel) != Some(entry))
+    {
+        return Err("prepared channel selection differs from negotiation");
+    }
     let active: std::collections::BTreeSet<_> = selected_channels
         .iter()
         .filter(|selection| {
@@ -1145,10 +1152,20 @@ pub fn negotiate_v3_report(
     if expected_provider_id.trim().is_empty() || manifest.provider_id != expected_provider_id {
         return Err("guidance provider identity mismatch".into());
     }
+    let V3GuidanceRequest::Prepare {
+        selected_channels, ..
+    } = prepare
+    else {
+        return Err("expected prepare request".into());
+    };
     Ok(V3NegotiationReport {
         provider_id: expected_provider_id.to_owned(),
         channels: negotiate_v3_manifest(describe, manifest, prepare, scope.clone())?,
         scope,
+        selected_channels: selected_channels
+            .iter()
+            .map(|selection| (selection.channel.clone(), selection.clone()))
+            .collect(),
     })
 }
 
@@ -1185,11 +1202,12 @@ pub fn filter_v3_prepare(
         return Err("unsupported request version");
     }
     if selected_channels.iter().any(|entry| {
-        reports
-            .iter()
-            .any(|report| !report.channels.contains_key(&entry.channel))
+        reports.iter().any(|report| {
+            !report.channels.contains_key(&entry.channel)
+                || report.selected_channels.get(&entry.channel) != Some(entry)
+        })
     }) {
-        return Err("selected channel missing from negotiation report");
+        return Err("selected channel differs from negotiation report");
     }
     selected_channels.retain(|entry| {
         reports.iter().any(|report| {
@@ -1222,6 +1240,9 @@ pub fn validate_v3_target_share(
             return Err("unsupported request version");
         }
         for selected in selected_channels {
+            if report.selected_channels.get(&selected.channel) != Some(selected) {
+                return Err("selected channel differs from negotiation report");
+            }
             let Some(diagnostic) = report.channels.get(&selected.channel) else {
                 return Err("selected channel missing from negotiation report");
             };
