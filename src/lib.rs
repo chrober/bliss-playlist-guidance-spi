@@ -16,6 +16,8 @@ pub const SPI_VERSION: u16 = 2;
 pub const PROTOCOL_NAME: &str = "bliss-guidance-jsonl-v2";
 pub const V3_SPI_VERSION: u16 = 3;
 pub const V3_PROTOCOL_NAME: &str = "bliss-guidance-jsonl-v3";
+/// Maximum encoded manifest length. Transports must enforce this while reading.
+pub const MAX_V3_MANIFEST_BYTES: usize = 1024 * 1024;
 pub const GUIDANCE_LOG_EVENT_VERSION: &str = "guidance_log_event_v1";
 pub const GUIDANCE_LOG_EVENTS_KEY: &str = "log_events_v1";
 pub const MAX_GUIDANCE_LOG_EVENTS: usize = 64;
@@ -640,6 +642,11 @@ pub fn decode_v3_manifest(
     line: &str,
     expected_provider_id: &str,
 ) -> Result<V3Manifest, serde_json::Error> {
+    if line.len() > MAX_V3_MANIFEST_BYTES {
+        return Err(<serde_json::Error as serde::de::Error>::custom(
+            "guidance manifest exceeds size limit",
+        ));
+    }
     let response: Value = serde_json::from_str(line)?;
     if response.get("type").and_then(Value::as_str) != Some("manifest") {
         return Err(<serde_json::Error as serde::de::Error>::custom(

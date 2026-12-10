@@ -217,3 +217,15 @@ fn v3_request_rejects_malformed_identities_and_resource_descriptors() {
         json!([{"anchor_id":"x", "candidate_id":"a"}, {"anchor_id":"x", "candidate_id":"b"}]);
     assert!(decode_v3_request(&invalid.to_string()).is_err());
 }
+
+#[test]
+fn manifest_rejects_oversized_input_before_parsing() {
+    let oversized = format!("{{\"padding\":\"{}\"}}", "x".repeat(1_048_576));
+    let error = decode_v3_manifest(&oversized, "example")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("size limit"),
+        "unexpected diagnostic: {error}"
+    );
+}
