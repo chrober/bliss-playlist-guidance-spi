@@ -133,6 +133,16 @@ tokens. A host checks channel mappings against the native manifest and looks
 up tokens using the provider's integration; an unmapped key remains a safe
 generic fallback, not an instruction to render provider-supplied markup.
 
+For host-owned result diagnostics, the
+[`guidance_selection_trace_v3`](schemas/guidance-selection-trace-v3.schema.json)
+records each candidate's provider, channel, contextual anchors, signal,
+confidence, effective policy and applied adjustment. A host may also include
+its final score. Adjustment kinds distinguish an `additive_score` from a
+`multiplicative_factor` or `target_share_multiplier`; unfamiliar kinds remain
+opaque and must not be reinterpreted. The host generates the trace after
+applying its own formula; the structure does not standardize the different
+selection formulas of individual hosts. Its renderer remains host-owned.
+
 ## Failure, ownership and cleanup
 
 Hosts must use finite deadlines, validate protocol and response identity, and

@@ -13,6 +13,7 @@ pub mod bindings;
 pub mod negotiation;
 pub mod policy;
 pub mod presentation;
+pub mod trace;
 
 pub const SPI_VERSION: u16 = 2;
 pub const PROTOCOL_NAME: &str = "bliss-guidance-jsonl-v2";
@@ -723,7 +724,7 @@ pub fn decode_v3_scores(line: &str) -> Result<V3ScoreResponse, serde_json::Error
     Ok(response)
 }
 
-fn validate_v3_explanations(response: &V3ScoreResponse) -> Result<(), &'static str> {
+pub(crate) fn validate_v3_explanations(response: &V3ScoreResponse) -> Result<(), &'static str> {
     for signal in &response.signals {
         if signal.explanations.len() > 8 {
             return Err("too many guidance explanations");
