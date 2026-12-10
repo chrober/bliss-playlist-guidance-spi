@@ -42,6 +42,10 @@ host; neither the schema nor deserialization alone imposes those limits.
 See the synthetic [complete JSONL session](fixtures/guidance-v3-session.jsonl)
 for concrete messages, including a resource and a structured explanation.
 The example path is illustrative and is not an executable configuration.
+A deliberately neutral [`v3_mock_provider`](examples/v3_mock_provider.rs)
+can be run with `cargo run --example v3_mock_provider`; it reads JSONL requests
+from stdin and writes responses to stdout. It reads no database or network
+data and is a protocol test fixture, not a production guidance provider.
 
 ## Negotiation and policy
 
