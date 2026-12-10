@@ -91,3 +91,19 @@ fn manifest_retains_channel_requirements_and_atomic_groups() {
     invalid["inseparable_groups"] = json!([["rating"], ["rating"]]);
     assert!(decode_v3_manifest(&invalid.to_string(), "example-provider").is_err());
 }
+
+#[test]
+fn manifest_preserves_unknown_capabilities_without_disabling_known_channels() {
+    let message = json!({
+        "type": "manifest", "spi_version": 3,
+        "provider_id": "example-provider", "provider_version": "1.0",
+        "protocol": "bliss-guidance-jsonl-v3",
+        "capabilities": ["global_candidate_guidance", "future_capability"],
+        "channels": [{"channel":"rating", "scopes":["global"], "supported_host_policies":["bounded_influence"], "required_capabilities":[]}]
+    });
+    let manifest = decode_v3_manifest(&message.to_string(), "example-provider").unwrap();
+    assert_eq!(
+        serde_json::to_value(manifest).unwrap()["capabilities"],
+        json!(["global_candidate_guidance", "future_capability"])
+    );
+}

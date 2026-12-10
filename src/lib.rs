@@ -130,7 +130,8 @@ pub struct V3Manifest {
     pub provider_id: String,
     pub provider_version: String,
     pub protocol: String,
-    pub capabilities: Vec<Capability>,
+    /// Opaque capability identifiers; hosts must ignore unfamiliar optional ones.
+    pub capabilities: Vec<String>,
     pub channels: Vec<V3ChannelDescriptor>,
     #[serde(default)]
     pub inseparable_groups: Vec<Vec<String>>,
