@@ -83,3 +83,17 @@ fn focused_and_full_manifest_schemas_agree_on_blank_identifiers() {
     invalid["channels"][0]["supported_host_policies"][0] = json!("");
     assert!(!full.is_valid(&invalid) && !focused.is_valid(&invalid));
 }
+
+#[test]
+fn describe_schemas_accept_unknown_optional_metadata_consistently() {
+    let full: Value =
+        serde_json::from_str(include_str!("../schemas/guidance-addon-spi-v3.schema.json")).unwrap();
+    let focused: Value =
+        serde_json::from_str(include_str!("../schemas/guidance-describe-v3.schema.json")).unwrap();
+    let message = json!({"type":"describe", "spi_version":3, "protocol":"bliss-guidance-jsonl-v3", "supported_scopes":["global"], "supported_host_policies":[], "preparation_capabilities":[], "optional_future_metadata":"ignored"});
+    assert!(jsonschema::validator_for(&full).unwrap().is_valid(&message));
+    assert!(jsonschema::validator_for(&focused)
+        .unwrap()
+        .is_valid(&message));
+    assert!(bliss_playlist_guidance_spi::decode_v3_request(&message.to_string()).is_ok());
+}

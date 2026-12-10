@@ -58,7 +58,9 @@ capabilities and provider-local channels. Each channel declares its scopes,
 supported host policies and optional required preparation capabilities. The
 host validates the manifest against the identity of the executable it launched.
 Unfamiliar optional capability and policy identifiers remain data; a host must
-never guess their semantics or substitute a different policy.
+never guess their semantics or substitute a different policy. Unknown optional
+message fields may be ignored; functionality that must not be ignored must be
+expressed through required capabilities or a new protocol version.
 
 An inseparable group identifies channels that must be activated together.
 Channel identifiers must be unique, every group must be nonempty and reference

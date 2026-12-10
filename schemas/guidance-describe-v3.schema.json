@@ -19,6 +19,5 @@
     "supported_host_policies": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } },
     "preparation_capabilities": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } },
     "aggregation_capabilities": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } }
-  },
-  "additionalProperties": false
+  }
 }
