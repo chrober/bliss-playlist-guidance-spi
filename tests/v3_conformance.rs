@@ -277,6 +277,7 @@ fn family_rule_must_be_supported_without_disabling_independent_channels() {
     assert!(validator.is_valid(&manifest));
     assert!(validator.is_valid(&describe));
     let manifest = decode_v3_manifest(&manifest.to_string(), "example").unwrap();
+    assert!(!manifest.signal_families[0].shared);
     let prepare = decode_v3_request(&prepare.to_string()).unwrap();
     let result = negotiate_v3_report(
         "example",
