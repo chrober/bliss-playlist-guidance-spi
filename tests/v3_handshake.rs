@@ -1,4 +1,6 @@
-use bliss_playlist_guidance_spi::{decode_v3_manifest, decode_v3_request, GuidanceRequest};
+use bliss_playlist_guidance_spi::{
+    decode_v3_manifest, decode_v3_request, negotiate_v3_manifest, GuidanceRequest, GuidanceScope,
+};
 use serde_json::json;
 
 #[test]
@@ -154,4 +156,41 @@ fn prepare_preserves_explicit_zero_channel_selection_and_requires_declaration() 
         message["selected_channels"][0]
     ]);
     assert!(decode_v3_request(&invalid.to_string()).is_err());
+}
+
+#[test]
+fn manifest_negotiation_uses_wire_declarations_and_preserves_independent_channels() {
+    let describe = json!({"type":"describe", "spi_version":3, "protocol":"bliss-guidance-jsonl-v3", "supported_scopes":["global"], "supported_host_policies":["bounded_influence"], "preparation_capabilities":[]});
+    let manifest = json!({"type":"manifest", "spi_version":3, "provider_id":"example", "provider_version":"1", "protocol":"bliss-guidance-jsonl-v3", "capabilities":[], "channels":[
+      {"channel":"rating", "scopes":["global"], "supported_host_policies":["bounded_influence"]},
+      {"channel":"future", "scopes":["global"], "supported_host_policies":["future_policy"]}
+    ]});
+    let prepare = json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[
+      {"channel":"rating", "policy":"bounded_influence", "weight":0.0},
+      {"channel":"future", "policy":"future_policy", "weight":0.5}
+    ]});
+    let result = negotiate_v3_manifest(
+        &decode_v3_request(&describe.to_string()).unwrap(),
+        &decode_v3_manifest(&manifest.to_string(), "example").unwrap(),
+        &decode_v3_request(&prepare.to_string()).unwrap(),
+        GuidanceScope::Global,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&result["rating"]).unwrap()["status"],
+        "active"
+    );
+    assert_eq!(
+        serde_json::to_value(&result["future"]).unwrap()["reason"],
+        "unknown_policy"
+    );
+    let mut invalid = prepare;
+    invalid["selected_channels"][0]["channel"] = json!("missing");
+    assert!(negotiate_v3_manifest(
+        &decode_v3_request(&describe.to_string()).unwrap(),
+        &decode_v3_manifest(&manifest.to_string(), "example").unwrap(),
+        &decode_v3_request(&invalid.to_string()).unwrap(),
+        GuidanceScope::Global
+    )
+    .is_err());
 }

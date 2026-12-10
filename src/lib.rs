@@ -648,6 +648,85 @@ pub fn decode_v3_manifest(
     Ok(manifest)
 }
 
+/// Negotiate one scoring scope using the declarations actually exchanged on v3.
+pub fn negotiate_v3_manifest(
+    describe: &V3GuidanceRequest,
+    manifest: &V3Manifest,
+    prepare: &V3GuidanceRequest,
+    scope: GuidanceScope,
+) -> Result<std::collections::BTreeMap<String, negotiation::ChannelDiagnostic>, String> {
+    // Validate even manually constructed values, not just decoded messages.
+    let describe = decode_v3_request(&encode(describe).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let prepare = decode_v3_request(&encode(prepare).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let manifest = decode_v3_manifest(
+        &encode(manifest).map_err(|e| e.to_string())?,
+        &manifest.provider_id,
+    )
+    .map_err(|e| e.to_string())?;
+    let V3GuidanceRequest::Describe {
+        supported_scopes,
+        supported_host_policies,
+        preparation_capabilities,
+        ..
+    } = describe
+    else {
+        return Err("expected describe request".into());
+    };
+    let V3GuidanceRequest::Prepare {
+        selected_channels, ..
+    } = prepare
+    else {
+        return Err("expected prepare request".into());
+    };
+    let scopes: Vec<_> = supported_scopes
+        .iter()
+        .filter_map(|s| match s.as_str() {
+            "global" => Some(GuidanceScope::Global),
+            "edge" => Some(GuidanceScope::Edge),
+            _ => None,
+        })
+        .collect();
+    let policies: Vec<_> = supported_host_policies
+        .iter()
+        .map(|p| match p.as_str() {
+            "bounded_influence" => policy::HostPolicyKind::BoundedInfluence,
+            "target_share" => policy::HostPolicyKind::TargetShare,
+            _ => policy::HostPolicyKind::Unknown(p.clone()),
+        })
+        .collect();
+    let selected = selected_channels
+        .into_iter()
+        .map(|entry| (entry.channel, entry.policy))
+        .collect();
+    let channels: Vec<_> = manifest
+        .channels
+        .iter()
+        .map(|entry| entry.channel.clone())
+        .collect();
+    let requirements = manifest
+        .channels
+        .iter()
+        .map(|entry| {
+            (
+                entry.channel.channel.clone(),
+                entry.required_capabilities.clone(),
+            )
+        })
+        .collect();
+    negotiation::diagnose_channels_for_scope(
+        &channels,
+        &selected,
+        &policies,
+        &scopes,
+        scope,
+        &requirements,
+        &preparation_capabilities,
+        &manifest.inseparable_groups,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
