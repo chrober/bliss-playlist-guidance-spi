@@ -1,7 +1,7 @@
 //! Host-owned, source-neutral guidance policy helpers.
 //!
 //! Providers report observations. Hosts decide whether and how those
-//! observations influence an already Bliss-qualified candidate pool.
+//! observations influence a candidate pool admitted by the host's chosen engine.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -137,7 +137,7 @@ pub fn bounded_family_contribution(levels: &[(Option<f64>, f64)]) -> f64 {
 }
 
 /// Calculates the DSTM-style target-share multiplier for already
-/// Bliss-qualified supported candidates.
+/// host-admitted supported candidates.
 pub fn target_share_multiplier(
     target_percent: u8,
     supported_base_weight: f64,

@@ -1,10 +1,10 @@
-//! Provider-neutral SPI shared by `bliss-playlist-optimizer` and guidance addons.
+//! Provider-neutral guidance SPI shared by native selection hosts and addons.
 //!
 //! The wire format is newline-delimited JSON (JSONL). A host starts an addon,
 //! sends a `describe` request, then a job-scoped `prepare` request and
 //! zero or more batched `score` requests.  Addons never decide hard
 //! eligibility: they only return bounded guidance signals for candidates that
-//! the host has already admitted to a scoring batch.
+//! the host's selected similarity engine has admitted to a scoring batch.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
