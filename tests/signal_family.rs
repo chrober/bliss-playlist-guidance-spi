@@ -33,3 +33,21 @@ fn malformed_values_do_not_create_non_finite_or_unbounded_results() {
     );
     assert_eq!(bounded_family_contribution(&[(Some(9.0), 9.0)]), 1.0);
 }
+
+#[test]
+fn bounded_family_is_order_independent_with_positive_and_negative_signals() {
+    let a = (Some(0.9), 0.6);
+    let b = (Some(-0.2), 0.8);
+    let c = (Some(0.5), -0.3);
+    let expected = (0.9 * 0.6 - 0.2 * 0.8 - 0.5 * 0.3) / 1.7;
+    for permutation in [
+        [a, b, c],
+        [a, c, b],
+        [b, a, c],
+        [b, c, a],
+        [c, a, b],
+        [c, b, a],
+    ] {
+        assert!((bounded_family_contribution(&permutation) - expected).abs() < 1e-12);
+    }
+}
