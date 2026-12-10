@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
 
 use bliss_playlist_guidance_spi::{
+    bindings::{validate_v3_bindings, V3ControlBinding},
     decode_response, decode_v3_manifest, decode_v3_request, decode_v3_scores,
-    negotiate_v3_manifest, negotiate_v3_report, validate_v3_control_response,
-    validate_v3_score_context, validate_v3_score_response, validate_v3_target_share, GuidanceScope,
-    V3ControlPhase,
+    negotiate_v3_manifest, negotiate_v3_report,
+    presentation::V3PresentationMetadata,
+    validate_v3_control_response, validate_v3_score_context, validate_v3_score_response,
+    validate_v3_target_share, GuidanceScope, V3ControlPhase,
 };
 use serde_json::{json, Value};
 
@@ -18,8 +20,12 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
       {"channel":"personal_rating", "scopes":["edge"], "supported_host_policies":["bounded_influence"], "required_capabilities":["read_only_resources"]},
       {"channel":"future_signal", "scopes":["edge"], "supported_host_policies":["future_policy"]}
     ]});
+    let binding: V3ControlBinding = serde_json::from_value(json!({"channel":"personal_rating", "weight_control":"unfamiliar_rating_strength", "weight_divisor":100.0, "policy_source":{"kind":"fixed", "policy":"bounded_influence"}})).unwrap();
+    let selected = binding
+        .resolve(json!({"unfamiliar_rating_strength":0}).as_object().unwrap())
+        .unwrap();
     let prepare = json!({"type":"prepare", "spi_version":3, "job_id":"job", "options":{}, "artifacts":[], "resources":[], "anchors":[{"anchor_id":"left", "candidate_id":"source"}], "selected_channels":[
-      {"channel":"personal_rating", "policy":"bounded_influence", "weight":0.0},
+      selected,
       {"channel":"future_signal", "policy":"future_policy", "weight":0.5}
     ]});
     let prepared = json!({"type":"prepared", "provider_id":"independent-example", "snapshot_id":null, "diagnostics":{}});
@@ -34,6 +40,14 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
     }
     let describe = decode_v3_request(&describe.to_string()).unwrap();
     let manifest = decode_v3_manifest(&manifest.to_string(), "independent-example").unwrap();
+    assert!(validate_v3_bindings(
+        &[binding],
+        &manifest.channels,
+        &BTreeSet::from(["unfamiliar_rating_strength".to_owned()])
+    )
+    .is_ok());
+    let metadata: V3PresentationMetadata = serde_json::from_value(json!({"channel_labels":{"personal_rating":"EXAMPLE_RATING"}, "explanations":{"rating.observed":"EXAMPLE_RATING_OBSERVED"}})).unwrap();
+    assert!(metadata.validate(&manifest.channels).is_ok());
     let prepare = decode_v3_request(&prepare.to_string()).unwrap();
     let decisions =
         negotiate_v3_manifest(&describe, &manifest, &prepare, GuidanceScope::Edge).unwrap();
@@ -73,6 +87,10 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
     assert_eq!(
         scores.signals[0].explanations[0].message_key,
         "rating.observed"
+    );
+    assert_eq!(
+        metadata.explanation_label(&scores.signals[0].explanations[0].message_key),
+        Some("EXAMPLE_RATING_OBSERVED")
     );
     assert!(validate_v3_score_response(
         &score,
