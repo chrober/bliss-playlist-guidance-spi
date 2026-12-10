@@ -15,9 +15,9 @@
     "type": { "const": "describe" },
     "spi_version": { "const": 3 },
     "protocol": { "const": "bliss-guidance-jsonl-v3" },
-    "supported_scopes": { "type": "array", "items": { "type": "string" } },
-    "supported_host_policies": { "type": "array", "items": { "type": "string" } },
-    "preparation_capabilities": { "type": "array", "items": { "type": "string" } }
+    "supported_scopes": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } },
+    "supported_host_policies": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } },
+    "preparation_capabilities": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } }
   },
   "additionalProperties": false
 }

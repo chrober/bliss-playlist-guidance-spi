@@ -40,6 +40,17 @@ fn describe_rejects_old_versions_wrong_protocol_and_missing_declarations() {
 }
 
 #[test]
+fn describe_rejects_blank_capability_identifiers_in_schema_and_decoder() {
+    let message = json!({"type":"describe", "spi_version":3, "protocol":"bliss-guidance-jsonl-v3", "supported_scopes":["global"], "supported_host_policies":["bounded_influence"], "preparation_capabilities":[" "]});
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/guidance-describe-v3.schema.json")).unwrap();
+    assert!(!jsonschema::validator_for(&schema)
+        .unwrap()
+        .is_valid(&message));
+    assert!(decode_v3_request(&message.to_string()).is_err());
+}
+
+#[test]
 fn provider_manifest_must_match_handshake_and_expected_identity() {
     let valid = json!({
         "type": "manifest", "spi_version": 3,

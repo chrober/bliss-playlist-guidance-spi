@@ -573,10 +573,27 @@ pub fn decode_v3_request(line: &str) -> Result<V3GuidanceRequest, serde_json::Er
             "unsupported guidance request version",
         ));
     }
-    if let V3GuidanceRequest::Describe { protocol, .. } = &request {
+    if let V3GuidanceRequest::Describe {
+        protocol,
+        supported_scopes,
+        supported_host_policies,
+        preparation_capabilities,
+        ..
+    } = &request
+    {
         if protocol != V3_PROTOCOL_NAME {
             return Err(<serde_json::Error as serde::de::Error>::custom(
                 "unsupported guidance handshake version or protocol",
+            ));
+        }
+        if supported_scopes
+            .iter()
+            .chain(supported_host_policies)
+            .chain(preparation_capabilities)
+            .any(|value| value.trim().is_empty())
+        {
+            return Err(<serde_json::Error as serde::de::Error>::custom(
+                "invalid host capability identifier",
             ));
         }
     }
