@@ -286,6 +286,19 @@ fn manifest_rejects_whitespace_only_identifiers() {
 }
 
 #[test]
+fn signal_family_rejects_unknown_duplicate_or_wrong_scope_members() {
+    let mut manifest = json!({"type":"manifest", "spi_version":3, "provider_id":"example", "provider_version":"1", "protocol":"bliss-guidance-jsonl-v3", "capabilities":[], "channels":[{"channel":"rating", "scopes":["global"]}], "signal_families":[{"family_id":"family", "scope":"global", "combination_rule":"rule_v1", "channels":["rating"]}]});
+    assert!(decode_v3_manifest(&manifest.to_string(), "example").is_ok());
+    manifest["signal_families"][0]["channels"] = json!(["missing"]);
+    assert!(decode_v3_manifest(&manifest.to_string(), "example").is_err());
+    manifest["signal_families"][0]["channels"] = json!(["rating", "rating"]);
+    assert!(decode_v3_manifest(&manifest.to_string(), "example").is_err());
+    manifest["signal_families"][0]["channels"] = json!(["rating"]);
+    manifest["signal_families"][0]["scope"] = json!("edge");
+    assert!(decode_v3_manifest(&manifest.to_string(), "example").is_err());
+}
+
+#[test]
 fn prepare_rejects_contradictory_known_policy_parameters() {
     let mut message = json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[{"channel":"a", "policy":"target_share", "weight":0.0}]});
     assert!(decode_v3_request(&message.to_string()).is_err());

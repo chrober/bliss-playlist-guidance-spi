@@ -79,6 +79,8 @@ pub enum V3GuidanceRequest {
         supported_scopes: Vec<String>,
         supported_host_policies: Vec<String>,
         preparation_capabilities: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        aggregation_capabilities: Vec<String>,
     },
     Prepare {
         spi_version: u16,
@@ -200,12 +202,23 @@ pub struct V3Manifest {
     /// Opaque capability identifiers; hosts must ignore unfamiliar optional ones.
     pub capabilities: Vec<String>,
     pub channels: Vec<V3ChannelDescriptor>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub signal_families: Vec<V3SignalFamily>,
     #[serde(default)]
     pub inseparable_groups: Vec<Vec<String>>,
     #[serde(default)]
     pub required_context: Vec<String>,
     #[serde(default)]
     pub configuration_schema: Option<Value>,
+}
+
+/// Explicit opt-in to a named, versioned family-combination rule.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct V3SignalFamily {
+    pub family_id: String,
+    pub channels: Vec<String>,
+    pub scope: String,
+    pub combination_rule: String,
 }
 
 /// Structured host-owned negotiation outcome, suitable for generic reporting.
@@ -579,6 +592,7 @@ pub fn decode_v3_request(line: &str) -> Result<V3GuidanceRequest, serde_json::Er
         supported_scopes,
         supported_host_policies,
         preparation_capabilities,
+        aggregation_capabilities,
         ..
     } = &request
     {
@@ -591,6 +605,7 @@ pub fn decode_v3_request(line: &str) -> Result<V3GuidanceRequest, serde_json::Er
             .iter()
             .chain(supported_host_policies)
             .chain(preparation_capabilities)
+            .chain(aggregation_capabilities)
             .any(|value| value.trim().is_empty())
         {
             return Err(<serde_json::Error as serde::de::Error>::custom(
@@ -915,6 +930,32 @@ pub fn decode_v3_manifest(
         .iter()
         .map(V3ChannelDescriptor::known_channel)
         .collect();
+    let mut families = std::collections::BTreeSet::new();
+    let mut memberships = std::collections::BTreeSet::new();
+    for family in &manifest.signal_families {
+        if family.family_id.trim().is_empty()
+            || family.scope.trim().is_empty()
+            || family.combination_rule.trim().is_empty()
+            || family.channels.is_empty()
+            || !families.insert((&family.family_id, &family.scope))
+        {
+            return Err(<serde_json::Error as serde::de::Error>::custom(
+                "invalid signal family declaration",
+            ));
+        }
+        for id in &family.channels {
+            if !memberships.insert((id, &family.scope))
+                || !manifest
+                    .channels
+                    .iter()
+                    .any(|channel| channel.channel == *id && channel.scopes.contains(&family.scope))
+            {
+                return Err(<serde_json::Error as serde::de::Error>::custom(
+                    "invalid signal family membership",
+                ));
+            }
+        }
+    }
     let requirements = manifest
         .channels
         .iter()
@@ -960,6 +1001,7 @@ pub fn negotiate_v3_manifest(
         supported_scopes,
         supported_host_policies,
         preparation_capabilities,
+        aggregation_capabilities,
         ..
     } = describe
     else {
@@ -1001,7 +1043,8 @@ pub fn negotiate_v3_manifest(
         .iter()
         .map(|entry| (entry.channel.clone(), entry.required_capabilities.clone()))
         .collect();
-    negotiation::diagnose_channels_for_scope(
+    let requested_scope = scope.clone();
+    let mut result = negotiation::diagnose_channels_for_scope(
         &channels,
         &selected,
         &policies,
@@ -1010,7 +1053,50 @@ pub fn negotiate_v3_manifest(
         &requirements,
         &preparation_capabilities,
         &manifest.inseparable_groups,
-    )
+    )?;
+    let scope_id = match requested_scope {
+        GuidanceScope::Global => "global",
+        GuidanceScope::Edge => "edge",
+    };
+    for family in &manifest.signal_families {
+        if family.scope == scope_id && !aggregation_capabilities.contains(&family.combination_rule)
+        {
+            for id in &family.channels {
+                let decision = result.get_mut(id).expect("validated family membership");
+                if matches!(
+                    decision.status,
+                    negotiation::ChannelStatus::Active
+                        | negotiation::ChannelStatus::GroupUnavailable
+                ) {
+                    *decision = negotiation::ChannelDiagnostic {
+                        status: negotiation::ChannelStatus::Unsupported,
+                        reason: Some(negotiation::ChannelReason::MissingAggregationCapability),
+                        details: vec![family.combination_rule.clone()],
+                    };
+                }
+            }
+        }
+    }
+    for group in &manifest.inseparable_groups {
+        let blockers: Vec<_> = group
+            .iter()
+            .filter(|id| result[*id].status != negotiation::ChannelStatus::Active)
+            .cloned()
+            .collect();
+        if !blockers.is_empty() {
+            for id in group {
+                let decision = result.get_mut(id).expect("validated group membership");
+                if decision.status == negotiation::ChannelStatus::Active {
+                    *decision = negotiation::ChannelDiagnostic {
+                        status: negotiation::ChannelStatus::GroupUnavailable,
+                        reason: Some(negotiation::ChannelReason::GroupUnavailable),
+                        details: blockers.clone(),
+                    };
+                }
+            }
+        }
+    }
+    Ok(result)
 }
 
 /// Produce a report bound to the identity of the provider the host launched.
@@ -1063,6 +1149,42 @@ pub fn validate_v3_target_share(
                 active_targets += 1;
                 if active_targets > 1 {
                     return Err("multiple active target-share policies");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A shared family ID and scope must have one declared combination rule.
+/// Call this across active providers before combining their observations.
+pub fn validate_v3_family_compatibility(
+    sessions: &[(&V3Manifest, &V3NegotiationReport)],
+    scope: GuidanceScope,
+) -> Result<(), &'static str> {
+    let scope_id = match scope {
+        GuidanceScope::Global => "global",
+        GuidanceScope::Edge => "edge",
+    };
+    let mut providers = std::collections::BTreeSet::new();
+    let mut rules = std::collections::BTreeMap::new();
+    for (manifest, report) in sessions {
+        if manifest.provider_id != report.provider_id || !providers.insert(&manifest.provider_id) {
+            return Err("invalid or duplicate provider identity");
+        }
+        for family in &manifest.signal_families {
+            if family.scope != scope_id
+                || !family.channels.iter().any(|id| {
+                    report.channels.get(id).is_some_and(|decision| {
+                        decision.status == negotiation::ChannelStatus::Active
+                    })
+                })
+            {
+                continue;
+            }
+            if let Some(previous) = rules.insert(&family.family_id, &family.combination_rule) {
+                if previous != &family.combination_rule {
+                    return Err("conflicting signal family combination rules");
                 }
             }
         }

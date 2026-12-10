@@ -5,8 +5,8 @@ use bliss_playlist_guidance_spi::{
     decode_response, decode_v3_manifest, decode_v3_request, decode_v3_scores,
     negotiate_v3_manifest, negotiate_v3_report,
     presentation::V3PresentationMetadata,
-    validate_v3_control_response, validate_v3_score_context, validate_v3_score_response,
-    validate_v3_target_share, GuidanceScope, V3ControlPhase,
+    validate_v3_control_response, validate_v3_family_compatibility, validate_v3_score_context,
+    validate_v3_score_response, validate_v3_target_share, GuidanceScope, V3ControlPhase,
 };
 use serde_json::{json, Value};
 
@@ -147,4 +147,82 @@ fn cross_provider_target_share_conflicts_are_detected_but_zero_is_neutral() {
     assert!(validate_v3_target_share(&[(&one, &p1)]).is_ok());
     assert!(validate_v3_target_share(&[(&one, &p1), (&two, &p2)]).is_err());
     assert!(validate_v3_target_share(&[(&one, &p1), (&two, &zero)]).is_ok());
+}
+
+#[test]
+fn family_rule_must_be_supported_without_disabling_independent_channels() {
+    let mut describe = json!({"type":"describe", "spi_version":3, "protocol":"bliss-guidance-jsonl-v3", "supported_scopes":["global"], "supported_host_policies":["bounded_influence"], "preparation_capabilities":[], "aggregation_capabilities":[]});
+    let manifest = json!({"type":"manifest", "spi_version":3, "provider_id":"example", "provider_version":"1", "protocol":"bliss-guidance-jsonl-v3", "capabilities":[], "channels":[
+      {"channel":"history", "scopes":["global"], "supported_host_policies":["bounded_influence"]},
+      {"channel":"independent", "scopes":["global"], "supported_host_policies":["bounded_influence"]}
+    ], "signal_families":[{"family_id":"listening-history-v1", "channels":["history"], "scope":"global", "combination_rule":"bounded_signal_families_v1"}]});
+    let prepare = json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[
+      {"channel":"history", "policy":"bounded_influence", "weight":0.5}, {"channel":"independent", "policy":"bounded_influence", "weight":0.5}
+    ]});
+    let schema: Value =
+        serde_json::from_str(include_str!("../schemas/guidance-addon-spi-v3.schema.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    assert!(validator.is_valid(&manifest));
+    assert!(validator.is_valid(&describe));
+    let manifest = decode_v3_manifest(&manifest.to_string(), "example").unwrap();
+    let prepare = decode_v3_request(&prepare.to_string()).unwrap();
+    let result = negotiate_v3_report(
+        "example",
+        &decode_v3_request(&describe.to_string()).unwrap(),
+        &manifest,
+        &prepare,
+        GuidanceScope::Global,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&result.channels["history"]).unwrap()["reason"],
+        "missing_aggregation_capability"
+    );
+    assert_eq!(
+        serde_json::to_value(&result.channels["independent"]).unwrap()["status"],
+        "active"
+    );
+    describe["aggregation_capabilities"] = json!(["bounded_signal_families_v1"]);
+    let result = negotiate_v3_report(
+        "example",
+        &decode_v3_request(&describe.to_string()).unwrap(),
+        &manifest,
+        &prepare,
+        GuidanceScope::Global,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&result.channels["history"]).unwrap()["status"],
+        "active"
+    );
+}
+
+#[test]
+fn shared_family_cannot_use_contradictory_rules_across_providers() {
+    let describe = json!({"type":"describe", "spi_version":3, "protocol":"bliss-guidance-jsonl-v3", "supported_scopes":["global"], "supported_host_policies":["bounded_influence"], "preparation_capabilities":[], "aggregation_capabilities":["rule_v1", "other_rule"]});
+    let mut manifest = json!({"type":"manifest", "spi_version":3, "provider_id":"one", "provider_version":"1", "protocol":"bliss-guidance-jsonl-v3", "capabilities":[], "channels":[{"channel":"rating", "scopes":["global"], "supported_host_policies":["bounded_influence"]}], "signal_families":[{"family_id":"shared", "scope":"global", "combination_rule":"rule_v1", "channels":["rating"]}]});
+    let prepare = decode_v3_request(&json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[{"channel":"rating", "policy":"bounded_influence", "weight":0.5}]}).to_string()).unwrap();
+    let describe = decode_v3_request(&describe.to_string()).unwrap();
+    let one = decode_v3_manifest(&manifest.to_string(), "one").unwrap();
+    let report_one =
+        negotiate_v3_report("one", &describe, &one, &prepare, GuidanceScope::Global).unwrap();
+    manifest["provider_id"] = json!("two");
+    manifest["signal_families"][0]["combination_rule"] = json!("other_rule");
+    let two = decode_v3_manifest(&manifest.to_string(), "two").unwrap();
+    let report_two =
+        negotiate_v3_report("two", &describe, &two, &prepare, GuidanceScope::Global).unwrap();
+    assert!(validate_v3_family_compatibility(
+        &[(&one, &report_one), (&two, &report_two)],
+        GuidanceScope::Global
+    )
+    .is_err());
+    manifest["signal_families"][0]["combination_rule"] = json!("rule_v1");
+    let matching = decode_v3_manifest(&manifest.to_string(), "two").unwrap();
+    let matching_report =
+        negotiate_v3_report("two", &describe, &matching, &prepare, GuidanceScope::Global).unwrap();
+    assert!(validate_v3_family_compatibility(
+        &[(&one, &report_one), (&matching, &matching_report)],
+        GuidanceScope::Global
+    )
+    .is_ok());
 }

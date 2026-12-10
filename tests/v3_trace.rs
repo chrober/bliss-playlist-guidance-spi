@@ -21,6 +21,26 @@ fn selection_trace_preserves_provider_context_policy_and_calculation() {
             ["message_key"],
         "rating.observed"
     );
+    let mut with_family = value.clone();
+    with_family["contributions"][0]["family_id"] = json!("listening-history-v1");
+    with_family["contributions"][0]["family_adjustment"] =
+        json!({"kind":"additive_score", "value":-0.1});
+    assert!(validator.is_valid(&with_family));
+    let family_trace: V3SelectionTrace = serde_json::from_value(with_family.clone()).unwrap();
+    assert!(family_trace.validate().is_ok());
+    assert_eq!(
+        serde_json::to_value(family_trace).unwrap()["contributions"][0]["family_id"],
+        "listening-history-v1"
+    );
+    with_family["contributions"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("family_id");
+    assert!(!validator.is_valid(&with_family));
+    assert!(serde_json::from_value::<V3SelectionTrace>(with_family)
+        .unwrap()
+        .validate()
+        .is_err());
     let mut invalid = value.clone();
     invalid["contributions"][0]["signal"]["candidate_id"] = json!("different");
     assert!(serde_json::from_value::<V3SelectionTrace>(invalid)

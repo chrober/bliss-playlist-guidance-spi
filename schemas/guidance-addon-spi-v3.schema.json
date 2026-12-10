@@ -14,7 +14,7 @@
     "ids": { "type": "array", "items": { "$ref": "#/$defs/id" } },
     "describe": {
       "type": "object", "required": ["type", "spi_version", "protocol", "supported_scopes", "supported_host_policies", "preparation_capabilities"],
-      "properties": { "type": { "const": "describe" }, "spi_version": { "const": 3 }, "protocol": { "const": "bliss-guidance-jsonl-v3" }, "supported_scopes": { "$ref": "#/$defs/ids" }, "supported_host_policies": { "$ref": "#/$defs/ids" }, "preparation_capabilities": { "$ref": "#/$defs/ids" } }
+      "properties": { "type": { "const": "describe" }, "spi_version": { "const": 3 }, "protocol": { "const": "bliss-guidance-jsonl-v3" }, "supported_scopes": { "$ref": "#/$defs/ids" }, "supported_host_policies": { "$ref": "#/$defs/ids" }, "preparation_capabilities": { "$ref": "#/$defs/ids" }, "aggregation_capabilities": { "$ref": "#/$defs/ids" } }
     },
     "manifest": {
       "type": "object", "required": ["type", "spi_version", "provider_id", "provider_version", "protocol", "capabilities", "channels"],
@@ -22,7 +22,7 @@
         "type": { "const": "manifest" }, "spi_version": { "const": 3 }, "provider_id": { "$ref": "#/$defs/id" }, "provider_version": { "$ref": "#/$defs/id" }, "protocol": { "const": "bliss-guidance-jsonl-v3" },
         "capabilities": { "$ref": "#/$defs/ids" },
         "channels": { "type": "array", "items": { "type": "object", "required": ["channel", "scopes"], "properties": { "channel": { "$ref": "#/$defs/id" }, "scopes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } }, "supported_host_policies": { "$ref": "#/$defs/ids" }, "required_capabilities": { "$ref": "#/$defs/ids" } } } },
-        "inseparable_groups": { "type": "array", "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } } }, "required_context": { "$ref": "#/$defs/ids" }, "configuration_schema": {}
+        "inseparable_groups": { "type": "array", "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } } }, "signal_families": { "type": "array", "items": { "type": "object", "required": ["family_id", "channels", "scope", "combination_rule"], "properties": { "family_id": { "$ref": "#/$defs/id" }, "channels": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } }, "scope": { "$ref": "#/$defs/id" }, "combination_rule": { "$ref": "#/$defs/id" } } } }, "required_context": { "$ref": "#/$defs/ids" }, "configuration_schema": {}
       }
     },
     "candidate": { "type": "object", "required": ["candidate_id"], "properties": { "candidate_id": { "$ref": "#/$defs/id" }, "lms_urlmd5": { "type": ["string", "null"] }, "database_file": { "type": ["string", "null"] }, "title": { "type": ["string", "null"] }, "artist": { "type": ["string", "null"] }, "album": { "type": ["string", "null"] }, "recording_mbid": { "type": ["string", "null"] }, "artist_mbids": { "type": "array", "items": { "type": "string" } } } },

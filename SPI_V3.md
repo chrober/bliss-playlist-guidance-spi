@@ -60,6 +60,19 @@ is disabled or unsupported, the group is unavailable; independent channels
 remain eligible. Negotiation diagnostics identify the channel status and reason
 without provider-specific wording. The host controls localization and logging.
 
+A provider may explicitly declare `signal_families`, each with a `family_id`,
+provider-local `channels`, a `scope` and a versioned `combination_rule`.
+Members must exist and support that scope; one channel may not be assigned to
+multiple families in the same scope. The host advertises supported rules in
+`aggregation_capabilities` (omitting the array means none). A required rule
+the host does not support makes only its affected channels, and any dependent
+inseparable group, unavailable. Unrelated channels remain usable. Across
+providers, sharing the same family ID and scope is an explicit opt-in to a
+shared interpretation; hosts must reject conflicting rules and must not infer
+overlap from a channel's name or label. The shared
+`bounded_family_contribution` helper supplies one bounded signed calculation;
+its use still requires an explicitly advertised, agreed rule identifier.
+
 `prepare.selected_channels` lists explicit host selections as `{channel,
 policy, weight, target_percent?}`. `weight` is finite and in `[-1, 1]`;
 explicit zero is a value, not inheritance or a missing selection. A
@@ -137,7 +150,8 @@ For host-owned result diagnostics, the
 [`guidance_selection_trace_v3`](schemas/guidance-selection-trace-v3.schema.json)
 records each candidate's provider, channel, contextual anchors, signal,
 confidence, effective policy and applied adjustment. A host may also include
-its final score. Adjustment kinds distinguish an `additive_score` from a
+its final score and the `family_id` and family adjustment when applicable.
+Adjustment kinds distinguish an `additive_score` from a
 `multiplicative_factor` or `target_share_multiplier`; unfamiliar kinds remain
 opaque and must not be reinterpreted. The host generates the trace after
 applying its own formula; the structure does not standardize the different

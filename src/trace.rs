@@ -25,6 +25,10 @@ pub struct V3TraceContribution {
     pub policy: V3ChannelSelection,
     /// Host-defined calculation kind and value; not a provider instruction.
     pub adjustment: V3TraceAdjustment,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family_adjustment: Option<V3TraceAdjustment>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -33,6 +37,15 @@ pub struct V3TraceAdjustment {
     /// Unknown kinds remain opaque, and must not be reinterpreted.
     pub kind: String,
     pub value: f64,
+}
+
+fn valid_adjustment(adjustment: &V3TraceAdjustment) -> bool {
+    !adjustment.kind.trim().is_empty()
+        && adjustment.value.is_finite()
+        && (!matches!(
+            adjustment.kind.as_str(),
+            "multiplicative_factor" | "target_share_multiplier"
+        ) || adjustment.value > 0.0)
 }
 
 impl V3SelectionTrace {
@@ -64,12 +77,14 @@ impl V3SelectionTrace {
                         .is_some_and(|value| value <= 100))
                 || (entry.policy.policy == HostPolicyKind::BoundedInfluence
                     && entry.policy.target_percent.is_some())
-                || entry.adjustment.kind.trim().is_empty()
-                || !entry.adjustment.value.is_finite()
-                || (matches!(
-                    entry.adjustment.kind.as_str(),
-                    "multiplicative_factor" | "target_share_multiplier"
-                ) && entry.adjustment.value <= 0.0)
+                || !valid_adjustment(&entry.adjustment)
+                || entry
+                    .family_id
+                    .as_ref()
+                    .is_some_and(|id| id.trim().is_empty())
+                || entry.family_adjustment.as_ref().is_some_and(|adjustment| {
+                    entry.family_id.is_none() || !valid_adjustment(adjustment)
+                })
             {
                 return Err("invalid selection trace contribution");
             }

@@ -22,6 +22,7 @@ pub enum ChannelReason {
     PolicyNotSupported,
     ScopeNotSupported,
     MissingCapabilities,
+    MissingAggregationCapability,
     GroupUnavailable,
 }
 

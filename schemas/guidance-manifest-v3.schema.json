@@ -29,6 +29,7 @@
       "type": "array",
       "items": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" } }
     },
+    "signal_families": { "type": "array", "items": { "type": "object", "required": ["family_id", "channels", "scope", "combination_rule"], "properties": { "family_id": { "type": "string", "minLength": 1, "pattern": "\\S" }, "channels": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" } }, "scope": { "type": "string", "minLength": 1, "pattern": "\\S" }, "combination_rule": { "type": "string", "minLength": 1, "pattern": "\\S" } } } },
     "required_context": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } },
     "configuration_schema": {}
   }
