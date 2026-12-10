@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use bliss_playlist_guidance_spi::{
     bindings::{validate_v3_bindings, V3ControlBinding},
-    decode_response, decode_v3_manifest, decode_v3_request, decode_v3_scores,
+    decode_response, decode_v3_manifest, decode_v3_request, decode_v3_scores, filter_v3_prepare,
     negotiate_v3_manifest, negotiate_v3_report,
     presentation::V3PresentationMetadata,
     validate_v3_control_response, validate_v3_family_compatibility, validate_v3_score_context,
@@ -59,6 +59,17 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
         GuidanceScope::Edge,
     )
     .unwrap();
+    let filtered = filter_v3_prepare(&prepare, &[&report]).unwrap();
+    let filtered_json = serde_json::to_value(&filtered).unwrap();
+    assert_eq!(
+        filtered_json["selected_channels"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(
+        filtered_json["selected_channels"][0]["channel"],
+        "personal_rating"
+    );
+    assert_eq!(filtered_json["selected_channels"][0]["weight"], 0.0);
     let report_json = serde_json::to_value(report).unwrap();
     assert_eq!(report_json["provider_id"], "independent-example");
     assert_eq!(
@@ -127,6 +138,7 @@ fn cross_provider_target_share_conflicts_are_detected_but_zero_is_neutral() {
     use bliss_playlist_guidance_spi::V3NegotiationReport;
     let report = |provider: &str| V3NegotiationReport {
         provider_id: provider.into(),
+        scope: GuidanceScope::Global,
         channels: std::collections::BTreeMap::from([(
             "artist".into(),
             ChannelDiagnostic {
@@ -147,6 +159,44 @@ fn cross_provider_target_share_conflicts_are_detected_but_zero_is_neutral() {
     assert!(validate_v3_target_share(&[(&one, &p1)]).is_ok());
     assert!(validate_v3_target_share(&[(&one, &p1), (&two, &p2)]).is_err());
     assert!(validate_v3_target_share(&[(&one, &p1), (&two, &zero)]).is_ok());
+}
+
+#[test]
+fn prepare_filter_preserves_channels_active_in_either_requested_scope() {
+    use bliss_playlist_guidance_spi::negotiation::{ChannelDiagnostic, ChannelStatus};
+    use bliss_playlist_guidance_spi::V3NegotiationReport;
+    let decision = |status| ChannelDiagnostic {
+        status,
+        reason: None,
+        details: vec![],
+    };
+    let global = V3NegotiationReport {
+        provider_id: "provider".into(),
+        scope: GuidanceScope::Global,
+        channels: std::collections::BTreeMap::from([
+            ("a".into(), decision(ChannelStatus::Active)),
+            ("b".into(), decision(ChannelStatus::Unsupported)),
+        ]),
+    };
+    let edge = V3NegotiationReport {
+        provider_id: "provider".into(),
+        scope: GuidanceScope::Edge,
+        channels: std::collections::BTreeMap::from([
+            ("a".into(), decision(ChannelStatus::Unsupported)),
+            ("b".into(), decision(ChannelStatus::Active)),
+        ]),
+    };
+    let prepare = decode_v3_request(&json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[{"channel":"a", "policy":"bounded_influence", "weight":0.0},{"channel":"b", "policy":"bounded_influence", "weight":0.5}]}).to_string()).unwrap();
+    let filtered = filter_v3_prepare(&prepare, &[&global, &edge]).unwrap();
+    assert_eq!(
+        serde_json::to_value(filtered).unwrap()["selected_channels"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(filter_v3_prepare(&prepare, &[&global, &global]).is_err());
+    assert!(filter_v3_prepare(&prepare, &[]).is_err());
 }
 
 #[test]

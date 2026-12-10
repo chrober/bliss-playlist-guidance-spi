@@ -78,7 +78,11 @@ policy, weight, target_percent?}`. `weight` is finite and in `[-1, 1]`;
 explicit zero is a value, not inheritance or a missing selection. A
 `target_share` selection requires `target_percent` from 0 to 100; a
 `bounded_influence` selection has no non-null target. Unknown policies are
-preserved but must not be activated. The host applies policy; a provider must
+preserved but must not be activated. Before sending `prepare`, the host
+removes channels that are inactive in every scope it will use. A channel
+active in any requested scope is retained; each subsequent score batch still
+uses the corresponding scope-specific negotiation result. Explicit zero is
+retained for an active channel. The host applies policy; a provider must
 not use the host's weight to perform a second adjustment. A host permitting
 target-share policies must enforce its own cross-provider conflict rule before
 using them. The agreed first-iteration host rule allows at most one active

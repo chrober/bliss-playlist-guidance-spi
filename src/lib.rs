@@ -225,6 +225,7 @@ pub struct V3SignalFamily {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct V3NegotiationReport {
     pub provider_id: String,
+    pub scope: GuidanceScope,
     pub channels: std::collections::BTreeMap<String, negotiation::ChannelDiagnostic>,
 }
 
@@ -1112,8 +1113,56 @@ pub fn negotiate_v3_report(
     }
     Ok(V3NegotiationReport {
         provider_id: expected_provider_id.to_owned(),
-        channels: negotiate_v3_manifest(describe, manifest, prepare, scope)?,
+        channels: negotiate_v3_manifest(describe, manifest, prepare, scope.clone())?,
+        scope,
     })
+}
+
+/// Keep only channels negotiated active in at least one requested scope.
+/// The host must supply every scope it will score in this session and still
+/// enforce the corresponding scope-specific report for each score batch.
+pub fn filter_v3_prepare(
+    prepare: &V3GuidanceRequest,
+    reports: &[&V3NegotiationReport],
+) -> Result<V3GuidanceRequest, &'static str> {
+    if reports.is_empty() || reports[0].provider_id.trim().is_empty() {
+        return Err("missing provider negotiation report");
+    }
+    let mut scopes = std::collections::BTreeSet::new();
+    for report in reports {
+        let scope = match report.scope {
+            GuidanceScope::Global => "global",
+            GuidanceScope::Edge => "edge",
+        };
+        if report.provider_id != reports[0].provider_id || !scopes.insert(scope) {
+            return Err("inconsistent provider negotiation reports");
+        }
+    }
+    let mut filtered = prepare.clone();
+    let V3GuidanceRequest::Prepare {
+        spi_version,
+        selected_channels,
+        ..
+    } = &mut filtered
+    else {
+        return Err("expected a prepare request");
+    };
+    if *spi_version != V3_SPI_VERSION {
+        return Err("unsupported request version");
+    }
+    if selected_channels.iter().any(|entry| {
+        reports
+            .iter()
+            .any(|report| !report.channels.contains_key(&entry.channel))
+    }) {
+        return Err("selected channel missing from negotiation report");
+    }
+    selected_channels.retain(|entry| {
+        reports.iter().any(|report| {
+            report.channels[&entry.channel].status == negotiation::ChannelStatus::Active
+        })
+    });
+    Ok(filtered)
 }
 
 /// Enforce the host's single active target-share rule across provider sessions.
