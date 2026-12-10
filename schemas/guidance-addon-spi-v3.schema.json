@@ -21,7 +21,7 @@
       "properties": {
         "type": { "const": "manifest" }, "spi_version": { "const": 3 }, "provider_id": { "$ref": "#/$defs/id" }, "provider_version": { "$ref": "#/$defs/id" }, "protocol": { "const": "bliss-guidance-jsonl-v3" },
         "capabilities": { "$ref": "#/$defs/ids" },
-        "channels": { "type": "array", "items": { "type": "object", "required": ["channel", "scopes"], "properties": { "channel": { "$ref": "#/$defs/id" }, "scopes": { "type": "array", "minItems": 1, "items": { "enum": ["global", "edge"] } }, "supported_host_policies": { "$ref": "#/$defs/ids" }, "required_capabilities": { "$ref": "#/$defs/ids" } } } },
+        "channels": { "type": "array", "items": { "type": "object", "required": ["channel", "scopes"], "properties": { "channel": { "$ref": "#/$defs/id" }, "scopes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } }, "supported_host_policies": { "$ref": "#/$defs/ids" }, "required_capabilities": { "$ref": "#/$defs/ids" } } } },
         "inseparable_groups": { "type": "array", "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } } }, "required_context": { "$ref": "#/$defs/ids" }, "configuration_schema": {}
       }
     },

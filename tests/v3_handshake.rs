@@ -113,6 +113,36 @@ fn manifest_preserves_unknown_capabilities_without_disabling_known_channels() {
 }
 
 #[test]
+fn manifest_retains_unknown_channel_scopes_without_rejecting_other_channels() {
+    let message = json!({"type":"manifest", "spi_version":3, "provider_id":"example", "provider_version":"1", "protocol":"bliss-guidance-jsonl-v3", "capabilities":[], "channels":[
+        {"channel":"current", "scopes":["global"], "supported_host_policies":["bounded_influence"]},
+        {"channel":"future", "scopes":["future_scope"], "supported_host_policies":["bounded_influence"]}
+    ]});
+    let manifest = decode_v3_manifest(&message.to_string(), "example").unwrap();
+    assert_eq!(
+        serde_json::to_value(&manifest).unwrap()["channels"][1]["scopes"],
+        json!(["future_scope"])
+    );
+    let describe = decode_v3_request(&json!({"type":"describe", "spi_version":3, "protocol":"bliss-guidance-jsonl-v3", "supported_scopes":["global"], "supported_host_policies":["bounded_influence"], "preparation_capabilities":[]}).to_string()).unwrap();
+    let prepare = decode_v3_request(&json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[{"channel":"current", "policy":"bounded_influence", "weight":0.5}, {"channel":"future", "policy":"bounded_influence", "weight":0.5}]}).to_string()).unwrap();
+    let decisions =
+        negotiate_v3_manifest(&describe, &manifest, &prepare, GuidanceScope::Global).unwrap();
+    assert_eq!(
+        serde_json::to_value(&decisions["current"]).unwrap()["status"],
+        "active"
+    );
+    assert_eq!(
+        serde_json::to_value(&decisions["future"]).unwrap()["reason"],
+        "scope_not_supported"
+    );
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/guidance-manifest-v3.schema.json")).unwrap();
+    assert!(jsonschema::validator_for(&schema)
+        .unwrap()
+        .is_valid(&message));
+}
+
+#[test]
 fn manifest_schema_and_decoder_reject_channels_without_a_scope() {
     let schema: serde_json::Value =
         serde_json::from_str(include_str!("../schemas/guidance-manifest-v3.schema.json")).unwrap();

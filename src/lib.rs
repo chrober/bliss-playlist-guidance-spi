@@ -160,10 +160,30 @@ pub struct ChannelDescriptor {
 /// A v3 channel declares its preparation requirements independently of its policies.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct V3ChannelDescriptor {
-    #[serde(flatten)]
-    pub channel: ChannelDescriptor,
+    pub channel: String,
+    pub scopes: Vec<String>,
+    #[serde(default)]
+    pub supported_host_policies: Vec<policy::HostPolicyKind>,
     #[serde(default)]
     pub required_capabilities: Vec<String>,
+}
+
+impl V3ChannelDescriptor {
+    fn known_channel(&self) -> ChannelDescriptor {
+        ChannelDescriptor {
+            channel: self.channel.clone(),
+            scopes: self
+                .scopes
+                .iter()
+                .filter_map(|scope| match scope.as_str() {
+                    "global" => Some(GuidanceScope::Global),
+                    "edge" => Some(GuidanceScope::Edge),
+                    _ => None,
+                })
+                .collect(),
+            supported_host_policies: self.supported_host_policies.clone(),
+        }
+    }
 }
 
 /// Provider manifest for the v3 handshake; it does not change the v2 types.
@@ -792,11 +812,9 @@ pub fn decode_v3_manifest(
             "invalid guidance manifest identity or protocol",
         ));
     }
-    if manifest
-        .channels
-        .iter()
-        .any(|channel| channel.channel.scopes.is_empty())
-    {
+    if manifest.channels.iter().any(|channel| {
+        channel.scopes.is_empty() || channel.scopes.iter().any(|scope| scope.trim().is_empty())
+    }) {
         return Err(<serde_json::Error as serde::de::Error>::custom(
             "guidance channel has no scope",
         ));
@@ -804,14 +822,14 @@ pub fn decode_v3_manifest(
     let channels: Vec<_> = manifest
         .channels
         .iter()
-        .map(|channel| channel.channel.clone())
+        .map(V3ChannelDescriptor::known_channel)
         .collect();
     let requirements = manifest
         .channels
         .iter()
         .map(|channel| {
             (
-                channel.channel.channel.clone(),
+                channel.channel.clone(),
                 channel.required_capabilities.clone(),
             )
         })
@@ -885,17 +903,12 @@ pub fn negotiate_v3_manifest(
     let channels: Vec<_> = manifest
         .channels
         .iter()
-        .map(|entry| entry.channel.clone())
+        .map(V3ChannelDescriptor::known_channel)
         .collect();
     let requirements = manifest
         .channels
         .iter()
-        .map(|entry| {
-            (
-                entry.channel.channel.clone(),
-                entry.required_capabilities.clone(),
-            )
-        })
+        .map(|entry| (entry.channel.clone(), entry.required_capabilities.clone()))
         .collect();
     negotiation::diagnose_channels_for_scope(
         &channels,
