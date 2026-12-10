@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/chrober/bliss-playlist-guidance-spi/schemas/guidance-presentation-v3.schema.json",
+  "title": "Provider-owned guidance presentation tokens",
+  "type": "object",
+  "properties": {
+    "channel_labels": { "$ref": "#/$defs/tokens" },
+    "explanations": { "$ref": "#/$defs/tokens" }
+  },
+  "$defs": {
+    "tokens": {
+      "type": "object",
+      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "\\S" },
+      "additionalProperties": { "type": "string", "minLength": 1, "pattern": "\\S" }
+    }
+  }
+}

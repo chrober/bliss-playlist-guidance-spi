@@ -123,6 +123,12 @@ most eight explanations per signal, each with at most 16 parameters and 4 KiB
 of encoded JSON. Hosts must escape values for their output context. The
 provider descriptor and host integration still need to agree on the actual
 translation-key catalog; the native SPI does not load localization files.
+Provider integrations may supply
+[`guidance-presentation-v3`](schemas/guidance-presentation-v3.schema.json)
+metadata mapping channel IDs and explanation keys to their own translation
+tokens. A host checks channel mappings against the native manifest and looks
+up tokens using the provider's integration; an unmapped key remains a safe
+generic fallback, not an instruction to render provider-supplied markup.
 
 ## Failure, ownership and cleanup
 

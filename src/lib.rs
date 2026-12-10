@@ -12,6 +12,7 @@ use serde_json::Value;
 pub mod bindings;
 pub mod negotiation;
 pub mod policy;
+pub mod presentation;
 
 pub const SPI_VERSION: u16 = 2;
 pub const PROTOCOL_NAME: &str = "bliss-guidance-jsonl-v2";
