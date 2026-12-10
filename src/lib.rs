@@ -1247,12 +1247,21 @@ pub fn filter_v3_prepare(
     if *spi_version != V3_SPI_VERSION {
         return Err("unsupported request version");
     }
-    if selected_channels.iter().any(|entry| {
-        reports.iter().any(|report| {
-            !report.channels.contains_key(&entry.channel)
-                || report.selected_channels.get(&entry.channel) != Some(entry)
+    let distinct: std::collections::BTreeSet<_> = selected_channels
+        .iter()
+        .map(|entry| &entry.channel)
+        .collect();
+    if distinct.len() != selected_channels.len()
+        || reports
+            .iter()
+            .any(|report| report.selected_channels.len() != selected_channels.len())
+        || selected_channels.iter().any(|entry| {
+            reports.iter().any(|report| {
+                !report.channels.contains_key(&entry.channel)
+                    || report.selected_channels.get(&entry.channel) != Some(entry)
+            })
         })
-    }) {
+    {
         return Err("selected channel differs from negotiation report");
     }
     selected_channels.retain(|entry| {

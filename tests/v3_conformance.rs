@@ -69,6 +69,14 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
         selected_channels[0].weight = 0.9;
     }
     assert!(filter_v3_prepare(&changed, &[&report]).is_err());
+    let mut removed = prepare.clone();
+    if let bliss_playlist_guidance_spi::V3GuidanceRequest::Prepare {
+        selected_channels, ..
+    } = &mut removed
+    {
+        selected_channels.pop();
+    }
+    assert!(filter_v3_prepare(&removed, &[&report]).is_err());
     let filtered_json = serde_json::to_value(&filtered).unwrap();
     assert_eq!(
         filtered_json["selected_channels"].as_array().unwrap().len(),
