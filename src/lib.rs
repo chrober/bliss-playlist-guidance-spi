@@ -88,14 +88,14 @@ pub enum V3GuidanceRequest {
         options: Value,
         artifacts: Vec<ArtifactDescriptor>,
         resources: Vec<V3ResourceDescriptor>,
-        anchors: Vec<Anchor>,
+        anchors: Vec<V3Anchor>,
         selected_channels: Vec<V3ChannelSelection>,
     },
     Score {
         spi_version: u16,
         request_id: String,
         context: ScoreContext,
-        candidates: Vec<Candidate>,
+        candidates: Vec<V3Candidate>,
     },
     Close {
         spi_version: u16,
@@ -247,6 +247,49 @@ pub struct Candidate {
     pub recording_mbid: Option<String>,
     #[serde(default)]
     pub artist_mbids: Vec<String>,
+}
+
+/// A namespaced identity assertion supplied by the host, not proof of a match.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct V3Identity {
+    pub namespace: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct V3Candidate {
+    #[serde(flatten)]
+    pub candidate: Candidate,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub identities: Vec<V3Identity>,
+}
+
+impl std::ops::Deref for V3Candidate {
+    type Target = Candidate;
+    fn deref(&self) -> &Candidate {
+        &self.candidate
+    }
+}
+
+impl V3Candidate {
+    fn valid_identities(&self) -> bool {
+        let mut unique = std::collections::BTreeSet::new();
+        self.identities.len() <= 64
+            && self.identities.iter().all(|identity| {
+                !identity.namespace.trim().is_empty()
+                    && identity.namespace.len() <= 128
+                    && !identity.value.trim().is_empty()
+                    && identity.value.len() <= 1024
+                    && unique.insert(identity)
+            })
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct V3Anchor {
+    pub anchor_id: String,
+    #[serde(flatten)]
+    pub track: V3Candidate,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -651,6 +694,7 @@ pub fn decode_v3_request(line: &str) -> Result<V3GuidanceRequest, serde_json::Er
         if anchors.iter().any(|a| {
             a.anchor_id.trim().is_empty()
                 || a.track.candidate_id.trim().is_empty()
+                || !a.track.valid_identities()
                 || !anchor_ids.insert(&a.anchor_id)
         }) {
             return Err(<serde_json::Error as serde::de::Error>::custom(
@@ -684,9 +728,11 @@ pub fn decode_v3_request(line: &str) -> Result<V3GuidanceRequest, serde_json::Er
     {
         let mut ids = std::collections::BTreeSet::new();
         if request_id.trim().is_empty()
-            || candidates
-                .iter()
-                .any(|c| c.candidate_id.trim().is_empty() || !ids.insert(&c.candidate_id))
+            || candidates.iter().any(|c| {
+                c.candidate_id.trim().is_empty()
+                    || !c.valid_identities()
+                    || !ids.insert(&c.candidate_id)
+            })
         {
             return Err(<serde_json::Error as serde::de::Error>::custom(
                 "invalid or duplicate score identity",

@@ -260,6 +260,28 @@ fn v3_request_rejects_malformed_identities_and_resource_descriptors() {
 }
 
 #[test]
+fn score_preserves_namespaced_external_identities_without_provider_specific_fields() {
+    let message = json!({"type":"score", "spi_version":3, "request_id":"r", "context":{"scope":"global"}, "candidates":[{"candidate_id":"a", "identities":[{"namespace":"example.catalog.track", "value":"abc-123"}]}]});
+    let decoded = decode_v3_request(&message.to_string()).unwrap();
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/guidance-addon-spi-v3.schema.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    assert!(validator.is_valid(&message));
+    assert_eq!(
+        serde_json::to_value(decoded).unwrap()["candidates"][0]["identities"],
+        message["candidates"][0]["identities"]
+    );
+    let mut invalid = message.clone();
+    invalid["candidates"][0]["identities"][0]["value"] = json!("");
+    assert!(!validator.is_valid(&invalid));
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+    invalid = message;
+    invalid["candidates"][0]["identities"] = json!([{"namespace":"example.catalog.track", "value":"x"},{"namespace":"example.catalog.track", "value":"x"}]);
+    assert!(!validator.is_valid(&invalid));
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+}
+
+#[test]
 fn manifest_rejects_oversized_input_before_parsing() {
     let oversized = format!("{{\"padding\":\"{}\"}}", "x".repeat(1_048_576));
     let error = decode_v3_manifest(&oversized, "example")

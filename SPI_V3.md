@@ -137,6 +137,15 @@ but return the original candidate IDs; missing or ambiguous bindings must not
 be invented. A missing signal is neutral and is distinct from a valid zero,
 an unsupported channel or provider failure.
 
+Candidates and anchors may additionally carry up to 64 namespaced identity
+assertions as `{namespace, value}` pairs. Namespaces are opaque to the host
+contract: a third party can introduce one without adding a field or a
+provider-name branch. Duplicate pairs and blank identifiers are invalid;
+namespace and value are bounded to 128 and 1024 UTF-8 bytes respectively.
+An assertion does not prove that two records refer to the same entity: the
+provider remains responsible for source-specific identity verification and
+must treat missing or ambiguous bindings as absent evidence.
+
 Each score response must match the provider and request ID and contain only
 current-batch candidate IDs, active channels and the requested scope. The pair
 `(candidate_id, channel)` must not repeat within that response. Signals have
