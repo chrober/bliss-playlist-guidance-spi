@@ -39,6 +39,9 @@ no v2 fallback is implied. A manifest is limited to 1 MiB encoded. The host
 must enforce that limit **while reading**, before allocating an unbounded line.
 Other message and batch limits and deadlines are owned and enforced by the
 host; neither the schema nor deserialization alone imposes those limits.
+See the synthetic [complete JSONL session](fixtures/guidance-v3-session.jsonl)
+for concrete messages, including a resource and a structured explanation.
+The example path is illustrative and is not an executable configuration.
 
 ## Negotiation and policy
 

@@ -1,0 +1,8 @@
+{"type":"describe","spi_version":3,"protocol":"bliss-guidance-jsonl-v3","supported_scopes":["edge"],"supported_host_policies":["bounded_influence"],"preparation_capabilities":["read_only_resources"]}
+{"type":"manifest","spi_version":3,"protocol":"bliss-guidance-jsonl-v3","provider_id":"example-guidance","provider_version":"1.0","capabilities":["edge_candidate_guidance"],"channels":[{"channel":"rating","scopes":["edge"],"supported_host_policies":["bounded_influence"],"required_capabilities":["read_only_resources"]}]}
+{"type":"prepare","spi_version":3,"job_id":"example-job","options":{},"artifacts":[],"resources":[{"kind":"example-ratings","path":"/trusted/provider/ratings.db","access":"read_only","consistency":{"kind":"snapshot","generation":"example-snapshot-1"}}],"anchors":[{"anchor_id":"left","candidate_id":"source-1","artist":"Example Artist","title":"Source Track"}],"selected_channels":[{"channel":"rating","policy":"bounded_influence","weight":0.4}]}
+{"type":"prepared","provider_id":"example-guidance","snapshot_id":"example-snapshot-1","diagnostics":{"state":"ready"}}
+{"type":"score","spi_version":3,"request_id":"batch-1","context":{"scope":"edge","left_anchor_id":"left"},"candidates":[{"candidate_id":"candidate-1","artist":"Another Artist","title":"Candidate Track"}]}
+{"type":"scores","provider_id":"example-guidance","request_id":"batch-1","signals":[{"candidate_id":"candidate-1","channel":"rating","scope":"edge","score":0.8,"confidence":1.0,"explanations":[{"message_key":"rating.observed","parameters":{"stars":4}}]}],"diagnostics":{"state":"ok"}}
+{"type":"close","spi_version":3}
+{"type":"closed","provider_id":"example-guidance"}

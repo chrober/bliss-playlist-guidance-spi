@@ -32,3 +32,36 @@ fn lifecycle_schema_accepts_v3_and_rejects_mismatched_or_invalid_messages() {
     invalid["candidates"][0]["candidate_id"] = json!("");
     assert!(!validator.is_valid(&invalid));
 }
+
+#[test]
+fn published_example_messages_validate_and_decode() {
+    use bliss_playlist_guidance_spi::{
+        decode_response, decode_v3_manifest, decode_v3_request, decode_v3_scores,
+    };
+    let schema: Value =
+        serde_json::from_str(include_str!("../schemas/guidance-addon-spi-v3.schema.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    let lines: Vec<_> = include_str!("../fixtures/guidance-v3-session.jsonl")
+        .lines()
+        .collect();
+    assert_eq!(lines.len(), 8);
+    for line in lines {
+        let value: Value = serde_json::from_str(line).unwrap();
+        assert!(validator.is_valid(&value), "schema rejected {value}");
+        match value["type"].as_str().unwrap() {
+            "describe" | "prepare" | "score" | "close" => {
+                decode_v3_request(line).unwrap();
+            }
+            "manifest" => {
+                decode_v3_manifest(line, "example-guidance").unwrap();
+            }
+            "scores" => {
+                decode_v3_scores(line).unwrap();
+            }
+            "prepared" | "closed" => {
+                decode_response(line).unwrap();
+            }
+            other => panic!("unexpected example type {other}"),
+        }
+    }
+}
