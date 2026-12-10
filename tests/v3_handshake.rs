@@ -127,3 +127,31 @@ fn manifest_schema_and_decoder_reject_channels_without_a_scope() {
     assert!(validator.is_valid(&valid));
     assert!(decode_v3_manifest(&valid.to_string(), "example").is_ok());
 }
+
+#[test]
+fn prepare_preserves_explicit_zero_channel_selection_and_requires_declaration() {
+    let message = json!({
+        "type":"prepare", "spi_version":3, "job_id":"j", "options":{},
+        "artifacts":[], "resources":[], "anchors":[],
+        "selected_channels":[{"channel":"rating", "policy":"bounded_influence", "weight":0.0}]
+    });
+    let decoded = decode_v3_request(&message.to_string()).unwrap();
+    let serialized = serde_json::to_value(decoded).unwrap();
+    assert_eq!(serialized["selected_channels"][0]["weight"], 0.0);
+    assert_eq!(
+        serialized["selected_channels"][0]["policy"],
+        "bounded_influence"
+    );
+    let mut invalid = message.clone();
+    invalid.as_object_mut().unwrap().remove("selected_channels");
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+    invalid = message.clone();
+    invalid["selected_channels"][0]["weight"] = json!(1.1);
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+    invalid = message.clone();
+    invalid["selected_channels"] = json!([
+        message["selected_channels"][0],
+        message["selected_channels"][0]
+    ]);
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+}

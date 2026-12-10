@@ -1,10 +1,10 @@
 use bliss_playlist_guidance_spi::{
-    decode_response, decode_v3_request, validate_v3_scores, GuidanceRequest,
+    decode_response, decode_v3_request, validate_v3_scores, V3GuidanceRequest,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
-fn score_request() -> GuidanceRequest {
+fn score_request() -> V3GuidanceRequest {
     decode_v3_request(&json!({"type":"score", "spi_version":3, "request_id":"r1", "context":{"scope":"global"}, "candidates":[{"candidate_id":"a"}, {"candidate_id":"b"}]}).to_string()).unwrap()
 }
 

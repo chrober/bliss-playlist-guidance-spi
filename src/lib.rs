@@ -54,6 +54,47 @@ pub enum GuidanceRequest {
     },
 }
 
+/// A v3 policy choice belongs to the host; providers must not apply its weight themselves.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct V3ChannelSelection {
+    pub channel: String,
+    pub policy: policy::HostPolicyKind,
+    pub weight: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_percent: Option<u8>,
+}
+
+/// Version-specific host requests. No v2 fallback is implied.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum V3GuidanceRequest {
+    Describe {
+        spi_version: u16,
+        protocol: String,
+        supported_scopes: Vec<String>,
+        supported_host_policies: Vec<String>,
+        preparation_capabilities: Vec<String>,
+    },
+    Prepare {
+        spi_version: u16,
+        job_id: String,
+        options: Value,
+        artifacts: Vec<ArtifactDescriptor>,
+        resources: Vec<ResourceDescriptor>,
+        anchors: Vec<Anchor>,
+        selected_channels: Vec<V3ChannelSelection>,
+    },
+    Score {
+        spi_version: u16,
+        request_id: String,
+        context: ScoreContext,
+        candidates: Vec<Candidate>,
+    },
+    Close {
+        spi_version: u16,
+    },
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum GuidanceResponse {
@@ -446,39 +487,42 @@ pub fn decode_request(line: &str) -> Result<GuidanceRequest, serde_json::Error> 
 }
 
 /// Decode a v3 request and reject incompatible protocol versions.
-pub fn decode_v3_request(line: &str) -> Result<GuidanceRequest, serde_json::Error> {
-    let request = decode_request(line)?;
+pub fn decode_v3_request(line: &str) -> Result<V3GuidanceRequest, serde_json::Error> {
+    let request: V3GuidanceRequest = serde_json::from_str(line)?;
     let version = match &request {
-        GuidanceRequest::Describe { spi_version, .. }
-        | GuidanceRequest::Prepare { spi_version, .. }
-        | GuidanceRequest::Score { spi_version, .. }
-        | GuidanceRequest::Close { spi_version } => *spi_version,
+        V3GuidanceRequest::Describe { spi_version, .. }
+        | V3GuidanceRequest::Prepare { spi_version, .. }
+        | V3GuidanceRequest::Score { spi_version, .. }
+        | V3GuidanceRequest::Close { spi_version } => *spi_version,
     };
     if version != V3_SPI_VERSION {
         return Err(<serde_json::Error as serde::de::Error>::custom(
             "unsupported guidance request version",
         ));
     }
-    if let GuidanceRequest::Describe {
-        protocol,
-        supported_scopes,
-        supported_host_policies,
-        preparation_capabilities,
-        ..
-    } = &request
-    {
-        if protocol.as_deref() != Some(V3_PROTOCOL_NAME) {
+    if let V3GuidanceRequest::Describe { protocol, .. } = &request {
+        if protocol != V3_PROTOCOL_NAME {
             return Err(<serde_json::Error as serde::de::Error>::custom(
                 "unsupported guidance handshake version or protocol",
             ));
         }
-        if supported_scopes.is_none()
-            || supported_host_policies.is_none()
-            || preparation_capabilities.is_none()
-        {
-            return Err(<serde_json::Error as serde::de::Error>::custom(
-                "guidance handshake is missing host capability declarations",
-            ));
+    }
+    if let V3GuidanceRequest::Prepare {
+        selected_channels, ..
+    } = &request
+    {
+        let mut seen = std::collections::BTreeSet::new();
+        for selected in selected_channels {
+            if selected.channel.trim().is_empty()
+                || !seen.insert(&selected.channel)
+                || !selected.weight.is_finite()
+                || !(-1.0..=1.0).contains(&selected.weight)
+                || selected.target_percent.is_some_and(|target| target > 100)
+            {
+                return Err(<serde_json::Error as serde::de::Error>::custom(
+                    "invalid or duplicate selected channel",
+                ));
+            }
         }
     }
     Ok(request)
@@ -491,12 +535,12 @@ pub fn decode_response(line: &str) -> Result<GuidanceResponse, serde_json::Error
 /// Validate a score response against the exact admitted batch and active channels.
 /// Missing observations are permitted; duplicate or invalid signals reject the batch.
 pub fn validate_v3_scores(
-    request: &GuidanceRequest,
+    request: &V3GuidanceRequest,
     response: &GuidanceResponse,
     expected_provider_id: &str,
     active_channels: &std::collections::BTreeSet<String>,
 ) -> Result<(), &'static str> {
-    let GuidanceRequest::Score {
+    let V3GuidanceRequest::Score {
         spi_version,
         request_id,
         context,
