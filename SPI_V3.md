@@ -93,6 +93,13 @@ read-only inputs whose owner controls their identity and consistency. Paths,
 executables and resource access must come from trusted integration
 configuration, not arbitrary playlist or form input. A syntactically valid hash
 or `read_only` declaration does not itself verify contents or enforce access.
+Each v3 resource explicitly declares `consistency`: `snapshot` with a
+nonempty generation token for an immutable session snapshot,
+`generation_guard` with a token for a mutable source whose owner must verify
+the generation remains unchanged, or `live` when the consumer explicitly
+accepts changes during a session. A declaration does not implement a guard;
+the integration must supply and verify the corresponding guarantee. A host
+must not use `live` to satisfy a provider's snapshot requirement.
 
 The host provides anchor tokens in `prepare`. A score context may reference
 only tokens prepared in that session. Candidate IDs belong to the host and are

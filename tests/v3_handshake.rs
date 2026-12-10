@@ -274,3 +274,27 @@ fn prepare_rejects_contradictory_known_policy_parameters() {
         .remove("target_percent");
     assert!(decode_v3_request(&message.to_string()).is_ok());
 }
+
+#[test]
+fn prepare_preserves_explicit_read_only_resource_consistency() {
+    let message = json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[{"kind":"library", "path":"/trusted/database", "access":"read_only", "consistency":{"kind":"snapshot", "generation":"g1"}}], "anchors":[], "selected_channels":[]});
+    let decoded = decode_v3_request(&message.to_string()).unwrap();
+    assert_eq!(
+        serde_json::to_value(decoded).unwrap()["resources"][0]["consistency"],
+        message["resources"][0]["consistency"]
+    );
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/guidance-addon-spi-v3.schema.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    assert!(validator.is_valid(&message));
+    let mut invalid = message.clone();
+    invalid["resources"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("consistency");
+    assert!(!validator.is_valid(&invalid));
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+    invalid = message;
+    invalid["resources"][0]["consistency"]["generation"] = json!("");
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+}

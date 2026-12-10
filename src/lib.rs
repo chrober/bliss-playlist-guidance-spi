@@ -83,7 +83,7 @@ pub enum V3GuidanceRequest {
         job_id: String,
         options: Value,
         artifacts: Vec<ArtifactDescriptor>,
-        resources: Vec<ResourceDescriptor>,
+        resources: Vec<V3ResourceDescriptor>,
         anchors: Vec<Anchor>,
         selected_channels: Vec<V3ChannelSelection>,
     },
@@ -244,6 +244,23 @@ pub struct ResourceDescriptor {
     pub kind: String,
     pub path: String,
     pub access: ResourceAccess,
+}
+
+/// A v3 resource carries its explicit session-consistency contract.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct V3ResourceDescriptor {
+    pub kind: String,
+    pub path: String,
+    pub access: ResourceAccess,
+    pub consistency: V3ResourceConsistency,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum V3ResourceConsistency {
+    Snapshot { generation: String },
+    GenerationGuard { generation: String },
+    Live,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -578,9 +595,17 @@ pub fn decode_v3_request(line: &str) -> Result<V3GuidanceRequest, serde_json::Er
                     || a.sha256.len() != 64
                     || !a.sha256.bytes().all(|b| b.is_ascii_hexdigit())
             })
-            || resources
-                .iter()
-                .any(|r| r.kind.trim().is_empty() || r.path.trim().is_empty())
+            || resources.iter().any(|r| {
+                r.kind.trim().is_empty()
+                    || r.path.trim().is_empty()
+                    || match &r.consistency {
+                        V3ResourceConsistency::Snapshot { generation }
+                        | V3ResourceConsistency::GenerationGuard { generation } => {
+                            generation.trim().is_empty()
+                        }
+                        V3ResourceConsistency::Live => false,
+                    }
+            })
         {
             return Err(<serde_json::Error as serde::de::Error>::custom(
                 "invalid preparation identity or resource descriptor",
