@@ -78,6 +78,10 @@ policy. A target-share selection also names a numeric `target_control` in
 zero; an absent setting or unmapped mode is an error, never an implicit zero
 or fallback policy. The native manifest independently declares which policies
 the channel supports. The host checks both declarations before activation.
+It also rejects duplicate channel bindings, references to missing controls or
+channels, undeclared policy choices, and target-share mappings without a
+declared target control. A declared policy unknown to the host is retained
+for diagnostics but is not activated.
 Control labels, translated text and presentation remain the responsibility of
 the provider's integration descriptor, not this native binding.
 

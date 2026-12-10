@@ -1,9 +1,9 @@
 //! Provider-neutral mapping from resolved control values to host policy selections.
 
-use crate::{policy::HostPolicyKind, V3ChannelSelection};
+use crate::{policy::HostPolicyKind, V3ChannelDescriptor, V3ChannelSelection};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct V3ControlBinding {
@@ -25,6 +25,65 @@ pub enum V3PolicySource {
         control: String,
         values: BTreeMap<String, HostPolicyKind>,
     },
+}
+
+/// Cross-check descriptor mappings against provider controls and the native manifest.
+/// Unknown policy names are valid only when explicitly declared by the channel;
+/// negotiation will still leave policies unknown to the host inactive.
+pub fn validate_v3_bindings(
+    bindings: &[V3ControlBinding],
+    channels: &[V3ChannelDescriptor],
+    controls: &BTreeSet<String>,
+) -> Result<(), &'static str> {
+    let mut seen = BTreeSet::new();
+    for binding in bindings {
+        if binding.channel.trim().is_empty()
+            || !seen.insert(&binding.channel)
+            || !controls.contains(&binding.weight_control)
+            || !binding.weight_divisor.is_finite()
+            || binding.weight_divisor <= 0.0
+        {
+            return Err("invalid or duplicate channel binding");
+        }
+        let channel = channels
+            .iter()
+            .find(|channel| channel.channel == binding.channel)
+            .ok_or("binding references an undeclared channel")?;
+        let policies: Vec<&HostPolicyKind> = match &binding.policy_source {
+            V3PolicySource::Fixed { policy } => vec![policy],
+            V3PolicySource::Control { control, values } => {
+                if !controls.contains(control)
+                    || values.is_empty()
+                    || values.keys().any(|key| key.trim().is_empty())
+                {
+                    return Err("invalid policy control mapping");
+                }
+                values.values().collect()
+            }
+        };
+        if policies.iter().any(|policy| {
+            !channel.supported_host_policies.contains(policy)
+                || matches!(policy, HostPolicyKind::Unknown(name) if name.trim().is_empty())
+        }) {
+            return Err("binding declares a policy not supported by its channel");
+        }
+        if policies.contains(&&HostPolicyKind::TargetShare)
+            && !binding
+                .target_control
+                .as_ref()
+                .is_some_and(|control| controls.contains(control))
+        {
+            return Err("target-share binding has no declared target control");
+        }
+        if binding
+            .target_control
+            .as_ref()
+            .is_some_and(|control| !controls.contains(control))
+        {
+            return Err("undeclared target control");
+        }
+    }
+    Ok(())
 }
 
 impl V3ControlBinding {

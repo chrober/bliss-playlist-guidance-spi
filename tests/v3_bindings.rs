@@ -1,4 +1,7 @@
-use bliss_playlist_guidance_spi::bindings::V3ControlBinding;
+use bliss_playlist_guidance_spi::{
+    bindings::{validate_v3_bindings, V3ControlBinding},
+    decode_v3_manifest,
+};
 use serde_json::{json, Value};
 
 #[test]
@@ -52,4 +55,32 @@ fn binding_schema_accepts_provider_owned_names_and_rejects_zero_divisor() {
     assert!(decoded
         .resolve(json!({"any_setting":10}).as_object().unwrap())
         .is_err());
+}
+
+#[test]
+fn binding_references_must_match_declared_controls_and_native_channels() {
+    let manifest = json!({"type":"manifest", "spi_version":3, "provider_id":"provider", "provider_version":"1", "protocol":"bliss-guidance-jsonl-v3", "capabilities":[], "channels":[{"channel":"rating", "scopes":["global"], "supported_host_policies":["bounded_influence"]}]});
+    let manifest = decode_v3_manifest(&manifest.to_string(), "provider").unwrap();
+    let binding: V3ControlBinding = serde_json::from_value(json!({"channel":"rating", "weight_control":"strength", "weight_divisor":100, "policy_source":{"kind":"fixed", "policy":"bounded_influence"}})).unwrap();
+    let controls = std::collections::BTreeSet::from(["strength".to_owned()]);
+    assert!(validate_v3_bindings(
+        std::slice::from_ref(&binding),
+        &manifest.channels,
+        &controls
+    )
+    .is_ok());
+    assert!(validate_v3_bindings(
+        std::slice::from_ref(&binding),
+        &manifest.channels,
+        &Default::default()
+    )
+    .is_err());
+    let mut invalid = binding.clone();
+    invalid.channel = "other".into();
+    assert!(validate_v3_bindings(&[invalid], &manifest.channels, &controls).is_err());
+    let invalid: V3ControlBinding = serde_json::from_value(json!({"channel":"rating", "weight_control":"strength", "weight_divisor":100, "target_control":"strength", "policy_source":{"kind":"fixed", "policy":"target_share"}})).unwrap();
+    assert!(validate_v3_bindings(&[invalid], &manifest.channels, &controls).is_err());
+    assert!(
+        validate_v3_bindings(&[binding.clone(), binding], &manifest.channels, &controls).is_err()
+    );
 }
