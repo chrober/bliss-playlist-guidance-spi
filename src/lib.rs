@@ -581,6 +581,46 @@ pub fn decode_response(line: &str) -> Result<GuidanceResponse, serde_json::Error
     serde_json::from_str(line)
 }
 
+/// Verify that scoring context uses only host anchor tokens prepared in this session.
+pub fn validate_v3_score_context(
+    prepare: &V3GuidanceRequest,
+    score: &V3GuidanceRequest,
+) -> Result<(), &'static str> {
+    let V3GuidanceRequest::Prepare {
+        spi_version: prepare_version,
+        anchors,
+        ..
+    } = prepare
+    else {
+        return Err("expected a prepare request");
+    };
+    let V3GuidanceRequest::Score {
+        spi_version: score_version,
+        context,
+        ..
+    } = score
+    else {
+        return Err("expected a score request");
+    };
+    if *prepare_version != V3_SPI_VERSION || *score_version != V3_SPI_VERSION {
+        return Err("unsupported request version");
+    }
+    let known: std::collections::BTreeSet<_> = anchors
+        .iter()
+        .map(|anchor| anchor.anchor_id.as_str())
+        .collect();
+    if context
+        .left_anchor_id
+        .iter()
+        .chain(context.right_anchor_id.iter())
+        .chain(context.context_track_ids.iter())
+        .any(|id| !known.contains(id.as_str()))
+    {
+        return Err("score context references an unprepared anchor");
+    }
+    Ok(())
+}
+
 /// Validate a score response against the exact admitted batch and active channels.
 /// Missing observations are permitted; duplicate or invalid signals reject the batch.
 pub fn validate_v3_scores(
