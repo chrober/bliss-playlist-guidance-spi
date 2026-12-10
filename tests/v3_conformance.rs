@@ -328,7 +328,7 @@ fn family_rule_must_be_supported_without_disabling_independent_channels() {
 #[test]
 fn shared_family_cannot_use_contradictory_rules_across_providers() {
     let describe = json!({"type":"describe", "spi_version":3, "protocol":"bliss-guidance-jsonl-v3", "supported_scopes":["global"], "supported_host_policies":["bounded_influence"], "preparation_capabilities":[], "aggregation_capabilities":["rule_v1", "other_rule"]});
-    let mut manifest = json!({"type":"manifest", "spi_version":3, "provider_id":"one", "provider_version":"1", "protocol":"bliss-guidance-jsonl-v3", "capabilities":[], "channels":[{"channel":"rating", "scopes":["global"], "supported_host_policies":["bounded_influence"]}], "signal_families":[{"family_id":"shared", "scope":"global", "combination_rule":"rule_v1", "channels":["rating"]}]});
+    let mut manifest = json!({"type":"manifest", "spi_version":3, "provider_id":"one", "provider_version":"1", "protocol":"bliss-guidance-jsonl-v3", "capabilities":[], "channels":[{"channel":"rating", "scopes":["global"], "supported_host_policies":["bounded_influence"]}], "signal_families":[{"family_id":"shared", "scope":"global", "shared":true, "combination_rule":"rule_v1", "channels":["rating"]}]});
     let prepare = decode_v3_request(&json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[{"channel":"rating", "policy":"bounded_influence", "weight":0.5}]}).to_string()).unwrap();
     let describe = decode_v3_request(&describe.to_string()).unwrap();
     let one = decode_v3_manifest(&manifest.to_string(), "one").unwrap();
@@ -350,6 +350,15 @@ fn shared_family_cannot_use_contradictory_rules_across_providers() {
         negotiate_v3_report("two", &describe, &matching, &prepare, GuidanceScope::Global).unwrap();
     assert!(validate_v3_family_compatibility(
         &[(&one, &report_one), (&matching, &matching_report)],
+        GuidanceScope::Global
+    )
+    .is_ok());
+    let mut local_one = one.clone();
+    local_one.signal_families[0].shared = false;
+    let mut local_two = two.clone();
+    local_two.signal_families[0].shared = false;
+    assert!(validate_v3_family_compatibility(
+        &[(&local_one, &report_one), (&local_two, &report_two)],
         GuidanceScope::Global
     )
     .is_ok());

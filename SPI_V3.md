@@ -77,8 +77,9 @@ multiple families in the same scope. The host advertises supported rules in
 `aggregation_capabilities` (omitting the array means none). A required rule
 the host does not support makes only its affected channels, and any dependent
 inseparable group, unavailable. Unrelated channels remain usable. Across
-providers, sharing the same family ID and scope is an explicit opt-in to a
-shared interpretation; hosts must reject conflicting rules and must not infer
+providers, families remain provider-local by default. Each provider must set
+`shared: true` and use the same family ID and scope to opt into a shared
+interpretation; hosts must reject conflicting rules and must not infer
 overlap from a channel's name or label. The shared
 `bounded_family_contribution` helper supplies one bounded signed calculation;
 its use still requires an explicitly advertised, agreed rule identifier.

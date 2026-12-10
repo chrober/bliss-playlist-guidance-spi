@@ -219,6 +219,9 @@ pub struct V3SignalFamily {
     pub channels: Vec<String>,
     pub scope: String,
     pub combination_rule: String,
+    /// False keeps membership provider-local; true opts into a shared family ID.
+    #[serde(default)]
+    pub shared: bool,
 }
 
 /// Structured host-owned negotiation outcome, suitable for generic reporting.
@@ -1346,7 +1349,8 @@ pub fn validate_v3_family_compatibility(
             return Err("invalid or duplicate provider identity");
         }
         for family in &manifest.signal_families {
-            if family.scope != scope_id
+            if !family.shared
+                || family.scope != scope_id
                 || !family.channels.iter().any(|id| {
                     report.channels.get(id).is_some_and(|decision| {
                         decision.status == negotiation::ChannelStatus::Active
