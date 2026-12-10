@@ -488,6 +488,61 @@ pub fn decode_response(line: &str) -> Result<GuidanceResponse, serde_json::Error
     serde_json::from_str(line)
 }
 
+/// Validate a score response against the exact admitted batch and active channels.
+/// Missing observations are permitted; duplicate or invalid signals reject the batch.
+pub fn validate_v3_scores(
+    request: &GuidanceRequest,
+    response: &GuidanceResponse,
+    expected_provider_id: &str,
+    active_channels: &std::collections::BTreeSet<String>,
+) -> Result<(), &'static str> {
+    let GuidanceRequest::Score {
+        spi_version,
+        request_id,
+        context,
+        candidates,
+    } = request
+    else {
+        return Err("expected a score request");
+    };
+    if *spi_version != V3_SPI_VERSION || request_id.is_empty() || expected_provider_id.is_empty() {
+        return Err("invalid score request identity");
+    }
+    let GuidanceResponse::Scores {
+        provider_id,
+        request_id: response_id,
+        signals,
+        ..
+    } = response
+    else {
+        return Err("expected a scores response");
+    };
+    if provider_id != expected_provider_id || response_id != request_id {
+        return Err("score response identity mismatch");
+    }
+    let mut admitted = std::collections::BTreeSet::new();
+    for candidate in candidates {
+        if candidate.candidate_id.is_empty() || !admitted.insert(candidate.candidate_id.as_str()) {
+            return Err("empty or duplicate candidate identity");
+        }
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for signal in signals {
+        if !admitted.contains(signal.candidate_id.as_str())
+            || !active_channels.contains(&signal.channel)
+            || signal.scope != context.scope
+            || !signal.score.is_finite()
+            || !(-1.0..=1.0).contains(&signal.score)
+            || !signal.confidence.is_finite()
+            || !(0.0..=1.0).contains(&signal.confidence)
+            || !seen.insert((&signal.candidate_id, &signal.channel))
+        {
+            return Err("invalid or duplicate guidance signal");
+        }
+    }
+    Ok(())
+}
+
 /// Accept only the v3 manifest belonging to the provider the host launched.
 /// This checks handshake identity, not transport size or full channel policy.
 pub fn decode_v3_manifest(
