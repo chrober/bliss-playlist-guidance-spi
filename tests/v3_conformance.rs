@@ -6,7 +6,8 @@ use bliss_playlist_guidance_spi::{
     negotiate_v3_manifest, negotiate_v3_report,
     presentation::V3PresentationMetadata,
     validate_v3_control_response, validate_v3_family_compatibility, validate_v3_score_context,
-    validate_v3_score_response, validate_v3_target_share, GuidanceScope, V3ControlPhase,
+    validate_v3_score_exchange, validate_v3_score_response, validate_v3_target_share,
+    GuidanceScope, V3ControlPhase,
 };
 use serde_json::{json, Value};
 
@@ -70,7 +71,7 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
         "personal_rating"
     );
     assert_eq!(filtered_json["selected_channels"][0]["weight"], 0.0);
-    let report_json = serde_json::to_value(report).unwrap();
+    let report_json = serde_json::to_value(&report).unwrap();
     assert_eq!(report_json["provider_id"], "independent-example");
     assert_eq!(
         report_json["channels"]["future_signal"]["reason"],
@@ -110,6 +111,10 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
         &BTreeSet::from(["personal_rating".to_owned()])
     )
     .is_ok());
+    assert!(validate_v3_score_exchange(&filtered, &score, &scores, &report).is_ok());
+    let mut wrong_scope = report.clone();
+    wrong_scope.scope = GuidanceScope::Global;
+    assert!(validate_v3_score_exchange(&filtered, &score, &scores, &wrong_scope).is_err());
     assert!(decode_v3_request(&close.to_string()).is_ok());
     let prepared = decode_response(&prepared.to_string()).unwrap();
     let closed = decode_response(&closed.to_string()).unwrap();

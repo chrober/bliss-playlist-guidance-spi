@@ -784,6 +784,40 @@ pub fn validate_v3_score_response(
     validate_v3_scores(request, &compatible, expected_provider_id, active_channels)
 }
 
+/// Validate a score exchange against its prepared channels and scope report.
+/// Requests must first be decoded and validated by `decode_v3_request`.
+pub fn validate_v3_score_exchange(
+    prepare: &V3GuidanceRequest,
+    score: &V3GuidanceRequest,
+    response: &V3ScoreResponse,
+    report: &V3NegotiationReport,
+) -> Result<(), &'static str> {
+    validate_v3_score_context(prepare, score)?;
+    let V3GuidanceRequest::Prepare {
+        selected_channels, ..
+    } = prepare
+    else {
+        return Err("expected a prepare request");
+    };
+    let V3GuidanceRequest::Score { context, .. } = score else {
+        return Err("expected a score request");
+    };
+    if report.scope != context.scope {
+        return Err("negotiation scope mismatch");
+    }
+    let active: std::collections::BTreeSet<_> = selected_channels
+        .iter()
+        .filter(|selection| {
+            report
+                .channels
+                .get(&selection.channel)
+                .is_some_and(|decision| decision.status == negotiation::ChannelStatus::Active)
+        })
+        .map(|selection| selection.channel.clone())
+        .collect();
+    validate_v3_score_response(score, response, &report.provider_id, &active)
+}
+
 /// Verify that scoring context uses only host anchor tokens prepared in this session.
 pub fn validate_v3_score_context(
     prepare: &V3GuidanceRequest,
