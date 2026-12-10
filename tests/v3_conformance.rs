@@ -80,6 +80,15 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
     );
     assert_eq!(filtered_json["selected_channels"][0]["weight"], 0.0);
     let report_json = serde_json::to_value(&report).unwrap();
+    let report_schema: Value = serde_json::from_str(include_str!(
+        "../schemas/guidance-negotiation-report-v3.schema.json"
+    ))
+    .unwrap();
+    let report_validator = jsonschema::validator_for(&report_schema).unwrap();
+    assert!(report_validator.is_valid(&report_json));
+    let mut invalid_report = report_json.clone();
+    invalid_report["scope"] = json!("unsupported_scope");
+    assert!(!report_validator.is_valid(&invalid_report));
     assert_eq!(report_json["provider_id"], "independent-example");
     assert_eq!(
         report_json["channels"]["future_signal"]["reason"],

@@ -57,7 +57,8 @@ An inseparable group identifies channels that must be activated together.
 Channel identifiers must be unique, every group must be nonempty and reference
 declared channels, and a channel may belong to at most one group. If a member
 is disabled or unsupported, the group is unavailable; independent channels
-remain eligible. Negotiation diagnostics identify the channel status and reason
+remain eligible. The host-owned [negotiation report](schemas/guidance-negotiation-report-v3.schema.json)
+identifies the provider, scope, selected policies, channel status and reason
 without provider-specific wording. The host controls localization and logging.
 
 A provider may explicitly declare `signal_families`, each with a `family_id`,

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/chrober/bliss-playlist-guidance-spi/schemas/guidance-negotiation-report-v3.schema.json",
+  "title": "Host-owned guidance channel negotiation report",
+  "type": "object",
+  "required": ["provider_id", "scope", "channels", "selected_channels"],
+  "properties": {
+    "provider_id": { "$ref": "#/$defs/id" },
+    "scope": { "enum": ["global", "edge"] },
+    "channels": { "type": "object", "propertyNames": { "$ref": "#/$defs/id" }, "additionalProperties": { "$ref": "#/$defs/diagnostic" } },
+    "selected_channels": { "type": "object", "propertyNames": { "$ref": "#/$defs/id" }, "additionalProperties": { "$ref": "#/$defs/selection" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+    "diagnostic": {
+      "type": "object", "required": ["status", "reason", "details"],
+      "properties": {
+        "status": { "enum": ["active", "disabled", "unsupported", "group_unavailable"] },
+        "reason": { "enum": [null, "not_configured", "unknown_policy", "policy_not_supported", "scope_not_supported", "missing_capabilities", "missing_aggregation_capability", "group_unavailable"] },
+        "details": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "selection": {
+      "type": "object", "required": ["channel", "policy", "weight"],
+      "properties": { "channel": { "$ref": "#/$defs/id" }, "policy": { "$ref": "#/$defs/id" }, "weight": { "type": "number", "minimum": -1, "maximum": 1 }, "target_percent": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 } },
+      "allOf": [
+        { "if": { "properties": { "policy": { "const": "target_share" } } }, "then": { "required": ["target_percent"], "properties": { "target_percent": { "type": "integer" } } } },
+        { "if": { "properties": { "policy": { "const": "bounded_influence" } } }, "then": { "properties": { "target_percent": { "type": "null" } } } }
+      ]
+    }
+  }
+}
