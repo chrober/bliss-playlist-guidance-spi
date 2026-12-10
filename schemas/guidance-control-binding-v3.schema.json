@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/chrober/bliss-playlist-guidance-spi/schemas/guidance-control-binding-v3.schema.json",
+  "title": "Provider-neutral guidance control to channel binding",
+  "type": "object",
+  "required": ["channel", "weight_control", "weight_divisor", "policy_source"],
+  "properties": {
+    "channel": { "type": "string", "minLength": 1 },
+    "weight_control": { "type": "string", "minLength": 1 },
+    "weight_divisor": { "type": "number", "exclusiveMinimum": 0 },
+    "target_control": { "type": ["string", "null"], "minLength": 1 },
+    "policy_source": {
+      "oneOf": [
+        { "type": "object", "required": ["kind", "policy"], "properties": { "kind": { "const": "fixed" }, "policy": { "type": "string", "minLength": 1 } } },
+        { "type": "object", "required": ["kind", "control", "values"], "properties": { "kind": { "const": "control" }, "control": { "type": "string", "minLength": 1 }, "values": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } } } }
+      ]
+    }
+  }
+}

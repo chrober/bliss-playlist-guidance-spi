@@ -68,6 +68,19 @@ target-share policies must enforce its own cross-provider conflict rule before
 using them. The agreed first-iteration host rule allows at most one active
 target-share policy across the host's enabled providers.
 
+Provider integrations may declare a generic
+[`guidance-control-binding-v3`](schemas/guidance-control-binding-v3.schema.json)
+to map resolved controls to a selection. `weight_control` names a numeric
+effective setting and `weight_divisor` converts it to the signed `[-1, 1]`
+weight; a fixed policy or an explicit mapping from a mode control chooses the
+policy. A target-share selection also names a numeric `target_control` in
+`[0, 100]`. The host resolves defaults and overrides first, preserving explicit
+zero; an absent setting or unmapped mode is an error, never an implicit zero
+or fallback policy. The native manifest independently declares which policies
+the channel supports. The host checks both declarations before activation.
+Control labels, translated text and presentation remain the responsibility of
+the provider's integration descriptor, not this native binding.
+
 ## Identity, inputs and results
 
 Artifacts are immutable inputs identified by a trusted path, kind and SHA-256;
