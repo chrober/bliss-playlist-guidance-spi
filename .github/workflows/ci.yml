@@ -15,3 +15,5 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - run: cargo build --example v3_mock_provider
+      - run: GUIDANCE_V3_MOCK_BIN=target/debug/examples/v3_mock_provider cargo test --test v3_process -- --ignored

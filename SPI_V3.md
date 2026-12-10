@@ -46,6 +46,9 @@ A deliberately neutral [`v3_mock_provider`](examples/v3_mock_provider.rs)
 can be run with `cargo run --example v3_mock_provider`; it reads JSONL requests
 from stdin and writes responses to stdout. It reads no database or network
 data and is a protocol test fixture, not a production guidance provider.
+The explicit `v3_process` test runs this example as a child process and checks
+its JSONL response sequence against the v3 schema and negotiation helpers;
+CI builds the example and runs that test separately.
 
 ## Negotiation and policy
 
