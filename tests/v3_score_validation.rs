@@ -22,6 +22,17 @@ fn score_response_preserves_bounded_structured_explanations() {
         &BTreeSet::from(["rating".to_owned()])
     )
     .is_ok());
+    let mut forged = decoded.clone();
+    forged.signals[0].explanations[0]
+        .parameters
+        .insert("nested".into(), json!({"bad":true}));
+    assert!(validate_v3_score_response(
+        &score_request(),
+        &forged,
+        "example",
+        &BTreeSet::from(["rating".to_owned()])
+    )
+    .is_err());
     let encoded = serde_json::to_value(decoded).unwrap();
     assert_eq!(
         encoded["signals"][0]["explanations"][0]["message_key"],

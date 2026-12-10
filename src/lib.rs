@@ -621,11 +621,14 @@ pub fn decode_response(line: &str) -> Result<GuidanceResponse, serde_json::Error
 /// Decode v3 score explanations without losing their structured data.
 pub fn decode_v3_scores(line: &str) -> Result<V3ScoreResponse, serde_json::Error> {
     let response: V3ScoreResponse = serde_json::from_str(line)?;
+    validate_v3_explanations(&response).map_err(<serde_json::Error as serde::de::Error>::custom)?;
+    Ok(response)
+}
+
+fn validate_v3_explanations(response: &V3ScoreResponse) -> Result<(), &'static str> {
     for signal in &response.signals {
         if signal.explanations.len() > 8 {
-            return Err(<serde_json::Error as serde::de::Error>::custom(
-                "too many guidance explanations",
-            ));
+            return Err("too many guidance explanations");
         }
         for explanation in &signal.explanations {
             if explanation.message_key.trim().is_empty()
@@ -636,15 +639,13 @@ pub fn decode_v3_scores(line: &str) -> Result<V3ScoreResponse, serde_json::Error
                         || key.len() > 128
                         || matches!(value, Value::Array(_) | Value::Object(_))
                 })
-                || serde_json::to_vec(explanation)?.len() > 4096
+                || serde_json::to_vec(explanation).map_or(true, |encoded| encoded.len() > 4096)
             {
-                return Err(<serde_json::Error as serde::de::Error>::custom(
-                    "invalid guidance explanation",
-                ));
+                return Err("invalid guidance explanation");
             }
         }
     }
-    Ok(response)
+    Ok(())
 }
 
 /// Apply batch validation without discarding v3 explanations from the caller's response.
@@ -654,6 +655,7 @@ pub fn validate_v3_score_response(
     expected_provider_id: &str,
     active_channels: &std::collections::BTreeSet<String>,
 ) -> Result<(), &'static str> {
+    validate_v3_explanations(response)?;
     let compatible = GuidanceResponse::Scores {
         provider_id: response.provider_id.clone(),
         request_id: response.request_id.clone(),
