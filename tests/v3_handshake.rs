@@ -194,3 +194,26 @@ fn manifest_negotiation_uses_wire_declarations_and_preserves_independent_channel
     )
     .is_err());
 }
+
+#[test]
+fn v3_request_rejects_malformed_identities_and_resource_descriptors() {
+    let score = json!({"type":"score", "spi_version":3, "request_id":"r", "context":{"scope":"global"}, "candidates":[{"candidate_id":"a"}]});
+    assert!(decode_v3_request(&score.to_string()).is_ok());
+    let mut invalid = score.clone();
+    invalid["request_id"] = json!("");
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+    invalid = score;
+    invalid["candidates"] = json!([{"candidate_id":"a"},{"candidate_id":"a"}]);
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+    let prepare = json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[]});
+    let mut invalid = prepare.clone();
+    invalid["job_id"] = json!("");
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+    invalid = prepare.clone();
+    invalid["artifacts"] = json!([{"kind":"identity", "path":"/tmp/a", "sha256":"bad"}]);
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+    invalid = prepare;
+    invalid["anchors"] =
+        json!([{"anchor_id":"x", "candidate_id":"a"}, {"anchor_id":"x", "candidate_id":"b"}]);
+    assert!(decode_v3_request(&invalid.to_string()).is_err());
+}

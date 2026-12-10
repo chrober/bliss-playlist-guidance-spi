@@ -508,9 +508,39 @@ pub fn decode_v3_request(line: &str) -> Result<V3GuidanceRequest, serde_json::Er
         }
     }
     if let V3GuidanceRequest::Prepare {
-        selected_channels, ..
+        job_id,
+        selected_channels,
+        artifacts,
+        resources,
+        anchors,
+        ..
     } = &request
     {
+        if job_id.trim().is_empty()
+            || artifacts.iter().any(|a| {
+                a.kind.trim().is_empty()
+                    || a.path.trim().is_empty()
+                    || a.sha256.len() != 64
+                    || !a.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+            })
+            || resources
+                .iter()
+                .any(|r| r.kind.trim().is_empty() || r.path.trim().is_empty())
+        {
+            return Err(<serde_json::Error as serde::de::Error>::custom(
+                "invalid preparation identity or resource descriptor",
+            ));
+        }
+        let mut anchor_ids = std::collections::BTreeSet::new();
+        if anchors.iter().any(|a| {
+            a.anchor_id.trim().is_empty()
+                || a.track.candidate_id.trim().is_empty()
+                || !anchor_ids.insert(&a.anchor_id)
+        }) {
+            return Err(<serde_json::Error as serde::de::Error>::custom(
+                "invalid or duplicate anchor identity",
+            ));
+        }
         let mut seen = std::collections::BTreeSet::new();
         for selected in selected_channels {
             if selected.channel.trim().is_empty()
@@ -523,6 +553,23 @@ pub fn decode_v3_request(line: &str) -> Result<V3GuidanceRequest, serde_json::Er
                     "invalid or duplicate selected channel",
                 ));
             }
+        }
+    }
+    if let V3GuidanceRequest::Score {
+        request_id,
+        candidates,
+        ..
+    } = &request
+    {
+        let mut ids = std::collections::BTreeSet::new();
+        if request_id.trim().is_empty()
+            || candidates
+                .iter()
+                .any(|c| c.candidate_id.trim().is_empty() || !ids.insert(&c.candidate_id))
+        {
+            return Err(<serde_json::Error as serde::de::Error>::custom(
+                "invalid or duplicate score identity",
+            ));
         }
     }
     Ok(request)
