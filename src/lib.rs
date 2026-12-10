@@ -664,6 +664,40 @@ pub fn decode_response(line: &str) -> Result<GuidanceResponse, serde_json::Error
     serde_json::from_str(line)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum V3ControlPhase {
+    Prepared,
+    Closed,
+}
+
+/// A control acknowledgement must match both the launched provider and phase.
+/// Provider error messages remain available to the caller but are not success.
+pub fn validate_v3_control_response(
+    response: &GuidanceResponse,
+    expected_provider_id: &str,
+    phase: V3ControlPhase,
+) -> Result<(), &'static str> {
+    if expected_provider_id.trim().is_empty() {
+        return Err("invalid expected provider identity");
+    }
+    match (response, phase) {
+        (GuidanceResponse::Prepared { provider_id, .. }, V3ControlPhase::Prepared)
+        | (GuidanceResponse::Closed { provider_id }, V3ControlPhase::Closed)
+            if provider_id == expected_provider_id =>
+        {
+            Ok(())
+        }
+        (GuidanceResponse::Error { provider_id, .. }, _)
+            if provider_id
+                .as_deref()
+                .is_none_or(|id| id == expected_provider_id) =>
+        {
+            Err("provider reported an error")
+        }
+        _ => Err("unexpected control response or provider identity"),
+    }
+}
+
 /// Decode v3 score explanations without losing their structured data.
 pub fn decode_v3_scores(line: &str) -> Result<V3ScoreResponse, serde_json::Error> {
     let response: V3ScoreResponse = serde_json::from_str(line)?;

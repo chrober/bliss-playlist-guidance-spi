@@ -2,8 +2,9 @@ use std::collections::BTreeSet;
 
 use bliss_playlist_guidance_spi::{
     decode_response, decode_v3_manifest, decode_v3_request, decode_v3_scores,
-    negotiate_v3_manifest, negotiate_v3_report, validate_v3_score_context,
-    validate_v3_score_response, validate_v3_target_share, GuidanceScope,
+    negotiate_v3_manifest, negotiate_v3_report, validate_v3_control_response,
+    validate_v3_score_context, validate_v3_score_response, validate_v3_target_share, GuidanceScope,
+    V3ControlPhase,
 };
 use serde_json::{json, Value};
 
@@ -81,7 +82,25 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
     )
     .is_ok());
     assert!(decode_v3_request(&close.to_string()).is_ok());
-    assert!(decode_response(&closed.to_string()).is_ok());
+    let prepared = decode_response(&prepared.to_string()).unwrap();
+    let closed = decode_response(&closed.to_string()).unwrap();
+    assert!(validate_v3_control_response(
+        &prepared,
+        "independent-example",
+        V3ControlPhase::Prepared
+    )
+    .is_ok());
+    assert!(
+        validate_v3_control_response(&closed, "independent-example", V3ControlPhase::Closed)
+            .is_ok()
+    );
+    assert!(
+        validate_v3_control_response(&closed, "independent-example", V3ControlPhase::Prepared)
+            .is_err()
+    );
+    assert!(
+        validate_v3_control_response(&closed, "another-provider", V3ControlPhase::Closed).is_err()
+    );
 }
 
 #[test]
