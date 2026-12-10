@@ -1,0 +1,114 @@
+# Guidance add-on SPI v3
+
+This document specifies the v3 JSONL contract under development. The existing
+released integrations use v2; v3 is not a claim that hosts or providers have
+already been migrated. The host chooses the candidate pool and owns selection,
+constraints and rendering. Providers return structured guidance about admitted
+candidates, not final rankings or rendered host messages.
+
+The lifecycle schema is [`guidance-addon-spi-v3.schema.json`](schemas/guidance-addon-spi-v3.schema.json).
+The [describe](schemas/guidance-describe-v3.schema.json) and
+[manifest](schemas/guidance-manifest-v3.schema.json) schemas provide focused
+handshake views. Schema validation is structural: host-specific identity,
+group, session and trust checks remain mandatory.
+
+## Lifecycle
+
+```mermaid
+sequenceDiagram
+    participant H as Host
+    participant P as Guidance provider
+    H->>P: describe(version, scopes, policies, preparation capabilities)
+    P-->>H: manifest(identity, channels, requirements, groups)
+    H->>H: Validate identity and negotiate enabled channels
+    H->>P: prepare(job, selected channels, options, anchors, resources)
+    P-->>H: prepared(snapshot and diagnostics)
+    loop One or more bounded batches
+        H->>P: score(context, candidates)
+        P-->>H: scores(signals and diagnostics)
+        H->>H: Validate batch and apply host policy
+    end
+    H->>P: close
+    P-->>H: closed
+```
+
+Messages are UTF-8 JSON objects, one per line on stdin/stdout. The provider
+reserves stdout for protocol messages and sends operational logs to stderr.
+Only `spi_version: 3` and `bliss-guidance-jsonl-v3` negotiate this contract;
+no v2 fallback is implied. A manifest is limited to 1 MiB encoded. The host
+must enforce that limit **while reading**, before allocating an unbounded line.
+Other message and batch limits and deadlines are owned and enforced by the
+host; neither the schema nor deserialization alone imposes those limits.
+
+## Negotiation and policy
+
+`describe` declares host-supported scopes, policy identifiers and preparation
+capabilities. `manifest` declares the provider identity, its opaque optional
+capabilities and provider-local channels. Each channel declares its scopes,
+supported host policies and optional required preparation capabilities. The
+host validates the manifest against the identity of the executable it launched.
+Unfamiliar optional capability and policy identifiers remain data; a host must
+never guess their semantics or substitute a different policy.
+
+An inseparable group identifies channels that must be activated together.
+Channel identifiers must be unique, every group must be nonempty and reference
+declared channels, and a channel may belong to at most one group. If a member
+is disabled or unsupported, the group is unavailable; independent channels
+remain eligible. Negotiation diagnostics identify the channel status and reason
+without provider-specific wording. The host controls localization and logging.
+
+`prepare.selected_channels` lists explicit host selections as `{channel,
+policy, weight, target_percent?}`. `weight` is finite and in `[-1, 1]`;
+explicit zero is a value, not inheritance or a missing selection. A
+`target_share` selection requires `target_percent` from 0 to 100; a
+`bounded_influence` selection has no non-null target. Unknown policies are
+preserved but must not be activated. The host applies policy; a provider must
+not use the host's weight to perform a second adjustment. A host permitting
+target-share policies must enforce its own cross-provider conflict rule before
+using them. The agreed first-iteration host rule allows at most one active
+target-share policy across the host's enabled providers.
+
+## Identity, inputs and results
+
+Artifacts are immutable inputs identified by a trusted path, kind and SHA-256;
+the provider verifies their contents before use. Resources are trusted,
+read-only inputs whose owner controls their identity and consistency. Paths,
+executables and resource access must come from trusted integration
+configuration, not arbitrary playlist or form input. A syntactically valid hash
+or `read_only` declaration does not itself verify contents or enforce access.
+
+The host provides anchor tokens in `prepare`. A score context may reference
+only tokens prepared in that session. Candidate IDs belong to the host and are
+unique within each batch. Providers may translate these identities internally
+but return the original candidate IDs; missing or ambiguous bindings must not
+be invented. A missing signal is neutral and is distinct from a valid zero,
+an unsupported channel or provider failure.
+
+Each score response must match the provider and request ID and contain only
+current-batch candidate IDs, active channels and the requested scope. The pair
+`(candidate_id, channel)` must not repeat within that response. Signals have
+finite scores in `[-1, 1]` and finite confidence in `[0, 1]`. An invalid batch
+is rejected rather than silently clamped or assigned to another candidate.
+Structured observations and diagnostic events are data for host-owned output;
+they do not authorize a provider to choose tracks or render host log lines.
+
+## Failure, ownership and cleanup
+
+Hosts must use finite deadlines, validate protocol and response identity, and
+handle malformed messages, crashes and timeouts as failure of the affected
+provider/session, without suppressing independent providers. Missing signals
+alone are not failures. They must terminate and reap provider processes before
+releasing the session's temporary files or resource leases. Owners retain
+trusted artifacts until all readers stop; mutable resources need an explicit
+snapshot or generation guard whenever a consistent view is required. Hosts
+must isolate concurrent sessions and make cancellation and orphan cleanup
+bounded and safe. A provider must never delete an input merely because it was
+passed a path.
+
+The Rust helpers validate selected pieces of the contract, including manifest
+identity, group membership, policy negotiation, request identity, score
+context and score-response membership. They do **not** launch processes,
+enforce stream limits, hash files, bind external identities, manage SQLite
+snapshots or clean up resources. Hosts and providers must implement and test
+those responsibilities before an end-to-end v3 migration can be considered
+complete.

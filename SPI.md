@@ -1,5 +1,9 @@
 # Guidance add-on SPI v2
 
+For the in-development, incompatible v3 contract, see [SPI_V3.md](SPI_V3.md).
+The v3 types and schemas on the feature branch do not establish that any
+released host or provider uses v3.
+
 `bliss-playlist-guidance-spi` defines the provider-neutral, JSONL process
 boundary between a Bliss-first **host** and optional guidance providers. The
 current hosts include `bliss-playlist-optimizer` and the native `bliss-mixer`
