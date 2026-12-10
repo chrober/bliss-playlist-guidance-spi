@@ -185,6 +185,13 @@ pub struct V3Manifest {
     pub configuration_schema: Option<Value>,
 }
 
+/// Structured host-owned negotiation outcome, suitable for generic reporting.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct V3NegotiationReport {
+    pub provider_id: String,
+    pub channels: std::collections::BTreeMap<String, negotiation::ChannelDiagnostic>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Candidate {
     pub candidate_id: String,
@@ -824,6 +831,23 @@ pub fn negotiate_v3_manifest(
         &preparation_capabilities,
         &manifest.inseparable_groups,
     )
+}
+
+/// Produce a report bound to the identity of the provider the host launched.
+pub fn negotiate_v3_report(
+    expected_provider_id: &str,
+    describe: &V3GuidanceRequest,
+    manifest: &V3Manifest,
+    prepare: &V3GuidanceRequest,
+    scope: GuidanceScope,
+) -> Result<V3NegotiationReport, String> {
+    if expected_provider_id.trim().is_empty() || manifest.provider_id != expected_provider_id {
+        return Err("guidance provider identity mismatch".into());
+    }
+    Ok(V3NegotiationReport {
+        provider_id: expected_provider_id.to_owned(),
+        channels: negotiate_v3_manifest(describe, manifest, prepare, scope)?,
+    })
 }
 
 #[cfg(test)]

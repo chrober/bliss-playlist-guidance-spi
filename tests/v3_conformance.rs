@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use bliss_playlist_guidance_spi::{
     decode_response, decode_v3_manifest, decode_v3_request, negotiate_v3_manifest,
-    validate_v3_score_context, validate_v3_scores, GuidanceScope,
+    negotiate_v3_report, validate_v3_score_context, validate_v3_scores, GuidanceScope,
 };
 use serde_json::{json, Value};
 
@@ -35,6 +35,28 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
     let prepare = decode_v3_request(&prepare.to_string()).unwrap();
     let decisions =
         negotiate_v3_manifest(&describe, &manifest, &prepare, GuidanceScope::Edge).unwrap();
+    let report = negotiate_v3_report(
+        "independent-example",
+        &describe,
+        &manifest,
+        &prepare,
+        GuidanceScope::Edge,
+    )
+    .unwrap();
+    let report_json = serde_json::to_value(report).unwrap();
+    assert_eq!(report_json["provider_id"], "independent-example");
+    assert_eq!(
+        report_json["channels"]["future_signal"]["reason"],
+        "unknown_policy"
+    );
+    assert!(negotiate_v3_report(
+        "wrong-provider",
+        &describe,
+        &manifest,
+        &prepare,
+        GuidanceScope::Edge
+    )
+    .is_err());
     assert_eq!(
         serde_json::to_value(&decisions["personal_rating"]).unwrap()["status"],
         "active"
