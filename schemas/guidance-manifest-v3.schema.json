@@ -8,10 +8,10 @@
   "properties": {
     "type": { "const": "manifest" },
     "spi_version": { "const": 3 },
-    "provider_id": { "type": "string", "minLength": 1 },
-    "provider_version": { "type": "string", "minLength": 1 },
+    "provider_id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+    "provider_version": { "type": "string", "minLength": 1, "pattern": "\\S" },
     "protocol": { "const": "bliss-guidance-jsonl-v3" },
-    "capabilities": { "type": "array", "items": { "type": "string" } },
+    "capabilities": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } },
     "channels": {
       "type": "array",
       "items": {
@@ -19,17 +19,17 @@
         "required": ["channel", "scopes"],
         "properties": {
           "channel": { "type": "string", "minLength": 1, "pattern": "\\S" },
-          "scopes": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
-          "supported_host_policies": { "type": "array", "items": { "type": "string" } },
+          "scopes": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" } },
+          "supported_host_policies": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } },
           "required_capabilities": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } }
         }
       }
     },
     "inseparable_groups": {
       "type": "array",
-      "items": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      "items": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1, "pattern": "\\S" } }
     },
-    "required_context": { "type": "array", "items": { "type": "string" } },
+    "required_context": { "type": "array", "items": { "type": "string", "minLength": 1, "pattern": "\\S" } },
     "configuration_schema": {}
   }
 }

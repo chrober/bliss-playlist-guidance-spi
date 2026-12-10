@@ -65,3 +65,21 @@ fn published_example_messages_validate_and_decode() {
         }
     }
 }
+
+#[test]
+fn focused_and_full_manifest_schemas_agree_on_blank_identifiers() {
+    let full: Value =
+        serde_json::from_str(include_str!("../schemas/guidance-addon-spi-v3.schema.json")).unwrap();
+    let focused: Value =
+        serde_json::from_str(include_str!("../schemas/guidance-manifest-v3.schema.json")).unwrap();
+    let full = jsonschema::validator_for(&full).unwrap();
+    let focused = jsonschema::validator_for(&focused).unwrap();
+    let valid = json!({"type":"manifest", "spi_version":3, "provider_id":"p", "provider_version":"1", "protocol":"bliss-guidance-jsonl-v3", "capabilities":["optional"], "channels":[{"channel":"rating", "scopes":["global"], "supported_host_policies":["bounded_influence"]}]});
+    assert!(full.is_valid(&valid) && focused.is_valid(&valid));
+    let mut invalid = valid.clone();
+    invalid["capabilities"][0] = json!(" ");
+    assert!(!full.is_valid(&invalid) && !focused.is_valid(&invalid));
+    invalid = valid;
+    invalid["channels"][0]["supported_host_policies"][0] = json!("");
+    assert!(!full.is_valid(&invalid) && !focused.is_valid(&invalid));
+}
