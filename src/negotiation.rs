@@ -32,6 +32,8 @@ pub struct ChannelDiagnostic {
     pub details: Vec<String>,
 }
 
+// The individual inputs correspond to distinct host and provider declarations.
+#[allow(clippy::too_many_arguments)]
 pub fn diagnose_channels_for_scope(
     channels: &[ChannelDescriptor],
     selected: &BTreeMap<String, HostPolicyKind>,
@@ -146,6 +148,7 @@ pub fn diagnose_channels_for_scope(
 }
 
 /// Negotiate for one actual scoring scope and its required capabilities.
+#[allow(clippy::too_many_arguments)]
 pub fn negotiate_channels_for_scope(
     channels: &[ChannelDescriptor],
     selected: &BTreeMap<String, HostPolicyKind>,
