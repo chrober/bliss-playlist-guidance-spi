@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
 use bliss_playlist_guidance_spi::{
-    decode_response, decode_v3_manifest, decode_v3_request, negotiate_v3_manifest,
-    negotiate_v3_report, validate_v3_score_context, validate_v3_scores, validate_v3_target_share,
-    GuidanceScope,
+    decode_response, decode_v3_manifest, decode_v3_request, decode_v3_scores,
+    negotiate_v3_manifest, negotiate_v3_report, validate_v3_score_context,
+    validate_v3_score_response, validate_v3_target_share, GuidanceScope,
 };
 use serde_json::{json, Value};
 
@@ -23,7 +23,7 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
     ]});
     let prepared = json!({"type":"prepared", "provider_id":"independent-example", "snapshot_id":null, "diagnostics":{}});
     let score = json!({"type":"score", "spi_version":3, "request_id":"batch1", "context":{"scope":"edge", "left_anchor_id":"left"}, "candidates":[{"candidate_id":"a"}, {"candidate_id":"b"}]});
-    let scores = json!({"type":"scores", "provider_id":"independent-example", "request_id":"batch1", "signals":[{"candidate_id":"a", "channel":"personal_rating", "scope":"edge", "score":-0.7, "confidence":0.8}], "diagnostics":{}});
+    let scores = json!({"type":"scores", "provider_id":"independent-example", "request_id":"batch1", "signals":[{"candidate_id":"a", "channel":"personal_rating", "scope":"edge", "score":-0.7, "confidence":0.8, "explanations":[{"message_key":"rating.observed", "parameters":{"rating":2}}]}], "diagnostics":{}});
     let close = json!({"type":"close", "spi_version":3});
     let closed = json!({"type":"closed", "provider_id":"independent-example"});
     for message in [
@@ -68,8 +68,12 @@ fn synthetic_provider_lifecycle_keeps_independent_supported_guidance() {
     );
     let score = decode_v3_request(&score.to_string()).unwrap();
     assert!(validate_v3_score_context(&prepare, &score).is_ok());
-    let scores = decode_response(&scores.to_string()).unwrap();
-    assert!(validate_v3_scores(
+    let scores = decode_v3_scores(&scores.to_string()).unwrap();
+    assert_eq!(
+        scores.signals[0].explanations[0].message_key,
+        "rating.observed"
+    );
+    assert!(validate_v3_score_response(
         &score,
         &scores,
         "independent-example",
