@@ -125,6 +125,7 @@ pub struct V3ChannelDescriptor {
 
 /// Provider manifest for the v3 handshake; it does not change the v2 types.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename = "manifest")]
 pub struct V3Manifest {
     pub spi_version: u16,
     pub provider_id: String,

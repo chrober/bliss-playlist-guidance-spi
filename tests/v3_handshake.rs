@@ -77,6 +77,8 @@ fn manifest_retains_channel_requirements_and_atomic_groups() {
     });
     let manifest = decode_v3_manifest(&message.to_string(), "example-provider").unwrap();
     let encoded = serde_json::to_value(manifest).unwrap();
+    assert_eq!(encoded["type"], "manifest");
+    assert!(decode_v3_manifest(&encoded.to_string(), "example-provider").is_ok());
     assert_eq!(
         encoded["channels"][0]["required_capabilities"],
         json!(["read_only_resources"])
