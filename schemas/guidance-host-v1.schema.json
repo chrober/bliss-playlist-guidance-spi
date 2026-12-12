@@ -43,6 +43,7 @@
         "response_version": { "const": "guidance_host_response_v1" },
         "valid": { "type": "boolean" },
         "signals": { "type": "array", "items": { "$ref": "guidance-addon-spi-v2.schema.json#/$defs/guidance_signal" } },
+        "v3_signals": { "type": "array", "items": { "$ref": "guidance-addon-spi-v3.schema.json#/$defs/signal" } },
         "diagnostics": { "$ref": "guidance-addon-spi-v2.schema.json#/$defs/diagnostics" },
         "selection_trace": { "anyOf": [{ "$ref": "guidance-addon-spi-v2.schema.json#/$defs/selection_trace_v1" }, { "type": "null" }] },
         "diagnostic": { "type": "string" }

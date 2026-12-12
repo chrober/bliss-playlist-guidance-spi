@@ -171,6 +171,12 @@ tokens. A host checks channel mappings against the native manifest and looks
 up tokens using the provider's integration; an unmapped key remains a safe
 generic fallback, not an instruction to render provider-supplied markup.
 
+A native host using `guidance_host_response_v1` can additionally return
+`v3_signals`: the validated v3 signals corresponding to its ordinary
+`signals`, retaining their structured explanations. A v2 session omits this
+field. This carries data to the consuming host; it does not by itself provide
+localized labels or render explanations.
+
 For host-owned result diagnostics, the
 [`guidance_selection_trace_v3`](schemas/guidance-selection-trace-v3.schema.json)
 records each candidate's provider, channel, contextual anchors, signal,

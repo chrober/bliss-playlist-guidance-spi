@@ -601,6 +601,10 @@ pub struct GuidanceHostResponseV1 {
     pub valid: bool,
     #[serde(default)]
     pub signals: Vec<GuidanceSignal>,
+    /// Validated v3 signals, including provider-owned structured explanations.
+    /// Empty for v2 sessions; ordinary signals remain available to v1 consumers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub v3_signals: Vec<V3GuidanceSignal>,
     #[serde(default)]
     pub diagnostics: Diagnostics,
     #[serde(default)]
