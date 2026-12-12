@@ -550,8 +550,32 @@ pub struct GuidanceProviderConfig {
     pub options: Value,
     #[serde(default)]
     pub artifacts: Vec<ArtifactDescriptor>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_legacy_host_resources")]
     pub resources: Vec<ResourceDescriptor>,
+    /// Full v3 resources; absence retains the legacy v2 host envelope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resources_v3: Option<Vec<V3ResourceDescriptor>>,
+}
+
+fn deserialize_legacy_host_resources<'de, D>(
+    deserializer: D,
+) -> Result<Vec<ResourceDescriptor>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::de::Error;
+    let values = Vec::<Value>::deserialize(deserializer)?;
+    values
+        .into_iter()
+        .map(|value| {
+            if value.get("consistency").is_some() {
+                return Err(D::Error::custom(
+                    "v3 resource consistency requires resources_v3",
+                ));
+            }
+            serde_json::from_value(value).map_err(D::Error::custom)
+        })
+        .collect()
 }
 
 /// Structured data behind one candidate's guidance explanation. It never

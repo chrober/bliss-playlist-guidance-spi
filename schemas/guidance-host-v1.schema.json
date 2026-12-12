@@ -32,7 +32,8 @@
         "argv": { "type": "array", "items": { "type": "string" } },
         "options": { "type": "object" },
         "artifacts": { "type": "array", "items": { "$ref": "guidance-addon-spi-v2.schema.json#/$defs/artifact_descriptor" } },
-        "resources": { "type": "array", "items": { "$ref": "guidance-addon-spi-v2.schema.json#/$defs/resource_descriptor" } }
+        "resources": { "type": "array", "items": { "$ref": "guidance-addon-spi-v2.schema.json#/$defs/resource_descriptor" } },
+        "resources_v3": { "type": "array", "items": { "$ref": "guidance-addon-spi-v3.schema.json#/$defs/resource" } }
       },
       "additionalProperties": false
     },

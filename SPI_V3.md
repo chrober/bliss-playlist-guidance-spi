@@ -14,6 +14,16 @@ group, session and trust checks remain mandatory.
 
 ## Lifecycle
 
+The `guidance_host_request_v1` transport carries complete v3 resource
+descriptors in the optional `provider.resources_v3` array. The legacy
+`provider.resources` array retains its v2 shape. Native hosts must reject a
+request that mixes these arrays, and must not accept `resources_v3` for a v2
+session. When `resources_v3` is absent, a v3 host can interpret legacy
+resources as live; it must never discard explicitly supplied consistency.
+Snapshot and generation-guard resources retain their exact generation value.
+Transporting a descriptor does not itself verify or retain its resource: the
+provider integration must retain its lease until the native reader is reaped.
+
 ```mermaid
 sequenceDiagram
     participant H as Host
