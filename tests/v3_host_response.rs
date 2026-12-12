@@ -59,6 +59,11 @@ fn host_response_schema_resolves_v3_explanations_and_rejects_invalid_values() {
             "score":0.5, "confidence":1.0, "explanations":[{"message_key":"rating.observed", "parameters":{"stars":4}}]}],
         "diagnostics":{}, "selection_trace":null, "diagnostic":""});
     assert!(validator.is_valid(&response));
+    response["reader_lifecycle_v1"] = json!("reaped");
+    assert!(validator.is_valid(&response));
+    response["reader_lifecycle_v1"] = json!("unknown-state");
+    assert!(!validator.is_valid(&response));
+    response["reader_lifecycle_v1"] = json!("reaped");
     response["v3_signals"][0]["explanations"][0]["parameters"]["stars"] =
         json!({"unsafe":"nested"});
     assert!(!validator.is_valid(&response));
