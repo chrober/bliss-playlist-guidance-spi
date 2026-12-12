@@ -23,6 +23,9 @@ resources as live; it must never discard explicitly supplied consistency.
 Snapshot and generation-guard resources retain their exact generation value.
 Transporting a descriptor does not itself verify or retain its resource: the
 provider integration must retain its lease until the native reader is reaped.
+The current Lyrion host integrations do not yet guarantee that lifetime and
+therefore reject snapshot and generation-guard resources; support for those
+resources is not ready for deployment.
 
 ```mermaid
 sequenceDiagram
