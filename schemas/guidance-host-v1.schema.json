@@ -47,7 +47,8 @@
         "v3_signals": { "type": "array", "items": { "$ref": "guidance-addon-spi-v3.schema.json#/$defs/signal" } },
         "diagnostics": { "$ref": "guidance-addon-spi-v2.schema.json#/$defs/diagnostics" },
         "selection_trace": { "anyOf": [{ "$ref": "guidance-addon-spi-v2.schema.json#/$defs/selection_trace_v1" }, { "type": "null" }] },
-        "diagnostic": { "type": "string" }
+        "diagnostic": { "type": "string" },
+        "reader_lifecycle_v1": { "enum": ["not_started", "reaped", "unconfirmed"] }
       },
       "additionalProperties": false
     }

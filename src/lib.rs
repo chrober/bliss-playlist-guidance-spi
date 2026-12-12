@@ -620,6 +620,14 @@ pub struct SelectionTraceContribution {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum ReaderLifecycleV1 {
+    NotStarted,
+    Reaped,
+    Unconfirmed,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct GuidanceHostResponseV1 {
     pub response_version: String,
     pub valid: bool,
@@ -635,6 +643,9 @@ pub struct GuidanceHostResponseV1 {
     pub selection_trace: Option<SelectionTraceV1>,
     #[serde(default)]
     pub diagnostic: String,
+    /// Proof about the immediate provider process, never inferred from a transport timeout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader_lifecycle_v1: Option<ReaderLifecycleV1>,
 }
 
 impl GuidanceSignal {

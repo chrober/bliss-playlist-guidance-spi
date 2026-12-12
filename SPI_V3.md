@@ -23,6 +23,10 @@ resources as live; it must never discard explicitly supplied consistency.
 Snapshot and generation-guard resources retain their exact generation value.
 Transporting a descriptor does not itself verify or retain its resource: the
 provider integration must retain its lease until the native reader is reaped.
+When present, the optional host response `reader_lifecycle_v1` reports
+`not_started`, `reaped`, or `unconfirmed` for the provider child. Only a
+successful wait/reap permits `reaped`; a missing response, transport error,
+or timeout does not imply it. This field is optional for older v2 hosts.
 The current Lyrion host integrations do not yet guarantee that lifetime and
 therefore reject snapshot and generation-guard resources; support for those
 resources is not ready for deployment.

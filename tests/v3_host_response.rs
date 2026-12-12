@@ -63,3 +63,18 @@ fn host_response_schema_resolves_v3_explanations_and_rejects_invalid_values() {
         json!({"unsafe":"nested"});
     assert!(!validator.is_valid(&response));
 }
+
+#[test]
+fn host_response_preserves_confirmed_reader_lifecycle_without_changing_legacy_responses() {
+    let response = json!({"response_version":"guidance_host_response_v1", "valid":false,
+        "signals":[], "diagnostics":{}, "selection_trace":null, "diagnostic":"timeout",
+        "reader_lifecycle_v1":"reaped"});
+    let decoded: GuidanceHostResponseV1 = serde_json::from_value(response).unwrap();
+    assert_eq!(
+        serde_json::to_value(decoded).unwrap()["reader_lifecycle_v1"],
+        "reaped"
+    );
+    let invalid = json!({"response_version":"guidance_host_response_v1", "valid":false,
+        "reader_lifecycle_v1":"probably_stopped"});
+    assert!(serde_json::from_value::<GuidanceHostResponseV1>(invalid).is_err());
+}
