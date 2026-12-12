@@ -34,3 +34,32 @@ fn host_response_does_not_add_v3_signals_to_a_legacy_response() {
         .get("v3_signals")
         .is_none());
 }
+
+#[test]
+fn host_response_schema_resolves_v3_explanations_and_rejects_invalid_values() {
+    let host: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/guidance-host-v1.schema.json")).unwrap();
+    let v2: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/guidance-addon-spi-v2.schema.json")).unwrap();
+    let v3: serde_json::Value =
+        serde_json::from_str(include_str!("../schemas/guidance-addon-spi-v3.schema.json")).unwrap();
+    let validator = jsonschema::options()
+        .with_resource(
+            v2["$id"].as_str().unwrap(),
+            jsonschema::Resource::from_contents(v2.clone()).unwrap(),
+        )
+        .with_resource(
+            v3["$id"].as_str().unwrap(),
+            jsonschema::Resource::from_contents(v3.clone()).unwrap(),
+        )
+        .build(&host)
+        .unwrap();
+    let mut response = json!({"response_version":"guidance_host_response_v1", "valid":true,
+        "signals":[], "v3_signals":[{"candidate_id":"a", "channel":"rating", "scope":"global",
+            "score":0.5, "confidence":1.0, "explanations":[{"message_key":"rating.observed", "parameters":{"stars":4}}]}],
+        "diagnostics":{}, "selection_trace":null, "diagnostic":""});
+    assert!(validator.is_valid(&response));
+    response["v3_signals"][0]["explanations"][0]["parameters"]["stars"] =
+        json!({"unsafe":"nested"});
+    assert!(!validator.is_valid(&response));
+}
