@@ -27,9 +27,9 @@ When present, the optional host response `reader_lifecycle_v1` reports
 `not_started`, `reaped`, or `unconfirmed` for the provider child. Only a
 successful wait/reap permits `reaped`; a missing response, transport error,
 or timeout does not imply it. This field is optional for older v2 hosts.
-The current Lyrion host integrations do not yet guarantee that lifetime and
-therefore reject snapshot and generation-guard resources; support for those
-resources is not ready for deployment.
+The Lab development branch has an initial lease-aware generic path; Better
+Call Bliss still rejects immutable resources. Timeout reconciliation and a
+real end-to-end provider test remain open, so this is not ready for release.
 
 ```mermaid
 sequenceDiagram
