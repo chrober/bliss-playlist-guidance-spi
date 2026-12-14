@@ -4,6 +4,70 @@ use bliss_playlist_guidance_spi::{
 use serde_json::json;
 
 #[test]
+fn provider_batch_limit_requires_explicit_host_capability_and_positive_bound() {
+    let mut message = json!({
+        "type":"manifest", "spi_version":3, "provider_id":"provider", "provider_version":"1",
+        "protocol":"bliss-guidance-jsonl-v3", "capabilities":[],
+        "channels":[{"channel":"rating", "scopes":["global"],
+            "supported_host_policies":["bounded_influence"],
+            "required_capabilities":["bounded_score_batches_v1"]}],
+        "max_candidates_per_score":200
+    });
+    let manifest = decode_v3_manifest(&message.to_string(), "provider").unwrap();
+    assert_eq!(
+        serde_json::to_value(manifest).unwrap()["max_candidates_per_score"],
+        200
+    );
+    let manifest = decode_v3_manifest(&message.to_string(), "provider").unwrap();
+    let mut describe = json!({"type":"describe", "spi_version":3, "protocol":"bliss-guidance-jsonl-v3", "supported_scopes":["global"], "supported_host_policies":["bounded_influence"], "preparation_capabilities":[]});
+    let prepare = decode_v3_request(&json!({"type":"prepare", "spi_version":3, "job_id":"j", "options":{}, "artifacts":[], "resources":[], "anchors":[], "selected_channels":[{"channel":"rating", "policy":"bounded_influence", "weight":0.5}]}).to_string()).unwrap();
+    let old_host = decode_v3_request(&describe.to_string()).unwrap();
+    let report =
+        negotiate_v3_manifest(&old_host, &manifest, &prepare, GuidanceScope::Global).unwrap();
+    assert_ne!(
+        serde_json::to_value(&report["rating"]).unwrap()["status"],
+        "active"
+    );
+    describe["preparation_capabilities"] = json!(["bounded_score_batches_v1"]);
+    let bounded_host = decode_v3_request(&describe.to_string()).unwrap();
+    let report =
+        negotiate_v3_manifest(&bounded_host, &manifest, &prepare, GuidanceScope::Global).unwrap();
+    assert_eq!(
+        serde_json::to_value(&report["rating"]).unwrap()["status"],
+        "active"
+    );
+    for path in [
+        "guidance-manifest-v3.schema.json",
+        "guidance-addon-spi-v3.schema.json",
+    ] {
+        let schema_text = match path {
+            "guidance-manifest-v3.schema.json" => {
+                include_str!("../schemas/guidance-manifest-v3.schema.json")
+            }
+            _ => include_str!("../schemas/guidance-addon-spi-v3.schema.json"),
+        };
+        let schema: serde_json::Value = serde_json::from_str(schema_text).unwrap();
+        let validator = jsonschema::validator_for(&schema).unwrap();
+        assert!(validator.is_valid(&message));
+        let mut zero = message.clone();
+        zero["max_candidates_per_score"] = json!(0);
+        assert!(!validator.is_valid(&zero));
+    }
+    message["max_candidates_per_score"] = json!(0);
+    assert!(decode_v3_manifest(&message.to_string(), "provider").is_err());
+    message["max_candidates_per_score"] = serde_json::Value::Null;
+    assert!(decode_v3_manifest(&message.to_string(), "provider").is_err());
+    message["max_candidates_per_score"] = json!(200);
+    message["channels"][0]["required_capabilities"] = json!([]);
+    assert!(decode_v3_manifest(&message.to_string(), "provider").is_err());
+    message
+        .as_object_mut()
+        .unwrap()
+        .remove("max_candidates_per_score");
+    assert!(decode_v3_manifest(&message.to_string(), "provider").is_ok());
+}
+
+#[test]
 fn describe_preserves_host_capability_declarations() {
     let message = json!({
         "type": "describe", "spi_version": 3,

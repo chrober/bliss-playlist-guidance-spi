@@ -202,6 +202,9 @@ pub struct V3Manifest {
     /// Opaque capability identifiers; hosts must ignore unfamiliar optional ones.
     pub capabilities: Vec<String>,
     pub channels: Vec<V3ChannelDescriptor>,
+    /// Optional per-score candidate limit, negotiated through channel requirements.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_candidates_per_score: Option<std::num::NonZeroU32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub signal_families: Vec<V3SignalFamily>,
     #[serde(default)]
@@ -1029,7 +1032,24 @@ pub fn decode_v3_manifest(
             "expected guidance manifest",
         ));
     }
+    if response.get("max_candidates_per_score") == Some(&Value::Null) {
+        return Err(<serde_json::Error as serde::de::Error>::custom(
+            "max_candidates_per_score must be a positive integer when present",
+        ));
+    }
     let manifest: V3Manifest = serde_json::from_value(response)?;
+    if manifest.max_candidates_per_score.is_some()
+        && manifest.channels.iter().any(|channel| {
+            !channel
+                .required_capabilities
+                .iter()
+                .any(|capability| capability == "bounded_score_batches_v1")
+        })
+    {
+        return Err(<serde_json::Error as serde::de::Error>::custom(
+            "batch limit requires bounded_score_batches_v1 on every channel",
+        ));
+    }
     if expected_provider_id.trim().is_empty()
         || manifest.provider_id != expected_provider_id
         || manifest.provider_version.trim().is_empty()

@@ -56,6 +56,16 @@ no v2 fallback is implied. A manifest is limited to 1 MiB encoded. The host
 must enforce that limit **while reading**, before allocating an unbounded line.
 Other message and batch limits and deadlines are owned and enforced by the
 host; neither the schema nor deserialization alone imposes those limits.
+Providers may additionally declare a positive `max_candidates_per_score` in
+their manifest. This is a hard per-request limit, not a limit on the complete
+candidate cohort. Every declared channel must require the host capability
+`bounded_score_batches_v1`; a host advertises that capability only if it can
+score the complete cohort in bounded requests within the same prepared session,
+validate each response and enforce the limit. Hosts must apply any stricter
+local bound too. A provider with this requirement must not be used by a host
+that does not negotiate the capability. Omission of the limit makes no claim
+about a provider's capacity and does not remove host-owned bounds. The schema
+checks the numeric bound; manifest decoding enforces the capability requirement.
 See the synthetic [complete JSONL session](fixtures/guidance-v3-session.jsonl)
 for concrete messages, including a resource and a structured explanation.
 The example path is illustrative and is not an executable configuration.
