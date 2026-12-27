@@ -27,9 +27,13 @@ When present, the optional host response `reader_lifecycle_v1` reports
 `not_started`, `reaped`, or `unconfirmed` for the provider child. Only a
 successful wait/reap permits `reaped`; a missing response, transport error,
 or timeout does not imply it. This field is optional for older v2 hosts.
-The Lab development branch has an initial lease-aware generic path; Better
-Call Bliss still rejects immutable resources. Timeout reconciliation and a
-real end-to-end provider test remain open, so this is not ready for release.
+The development hosts support immutable resources through a trusted
+provider registration hook. Lab uses the mixer response. Better Call Bliss
+binds the optimizer's route or bridge result to the job ID, exact request
+SHA-256 and unique provider ID. In that result, `guidance_reader_lifecycle`
+uses the same three states. A verified `not_started` or `reaped` permits
+release; missing, duplicate or unconfirmed proof does not. Restart alone is
+not proof. Provider-owned durable storage must survive unresolved readers.
 
 ```mermaid
 sequenceDiagram
